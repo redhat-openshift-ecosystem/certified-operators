@@ -1,0 +1,871 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from: infoscale-vtas/infoscale-dr-webhook-cert
+    controller-gen.kubebuilder.io/version: v0.19.0
+  creationTimestamp: null
+  name: disasterrecoveryplans.infoscale.veritas.com
+spec:
+  conversion:
+    strategy: Webhook
+    webhook:
+      clientConfig:
+        service:
+          name: infoscale-dr-webhook-service
+          namespace: infoscale-vtas
+          path: /convert
+      conversionReviewVersions:
+      - v1
+  group: infoscale.veritas.com
+  names:
+    kind: DisasterRecoveryPlan
+    listKind: DisasterRecoveryPlanList
+    plural: disasterrecoveryplans
+    shortNames:
+    - drplan
+    singular: disasterrecoveryplan
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.primaryCluster
+      name: Proposed Primary
+      type: string
+    - jsonPath: .status.primaryCluster
+      name: Current Primary
+      type: string
+    - jsonPath: .spec.dataReplicationPointer
+      name: Data Replication Pointer
+      priority: 1
+      type: string
+    - jsonPath: .spec.dnsPointer
+      name: DNS Pointer
+      priority: 1
+      type: string
+    - jsonPath: .spec.selector.namespace
+      name: App Namespace
+      type: string
+    - jsonPath: .spec.selector.labels
+      name: Labels
+      type: string
+    - jsonPath: .spec.preferredClusterList
+      name: Preferred Cluster List
+      priority: 1
+      type: string
+    - jsonPath: .status.phase
+      name: Status
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: DisasterRecoveryPlan is the Schema for the disasterrecoveryplans
+          API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: DisasterRecoveryPlanSpec defines the desired state of DisasterRecoveryPlan.
+            properties:
+              clusterFailOverPolicy:
+                description: |-
+                  Kind of corrective action in case of disaster.
+                  Default value is "Manual".
+                enum:
+                - Manual
+                - AutoFailOver
+                type: string
+              dataReplicationPointer:
+                description: Pointer to manage data replication
+                type: string
+              dnsPointer:
+                description: Pointer to manage DNS endpoints
+                type: string
+              existingResourcePolicy:
+                description: |-
+                  ExistingResourcePolicy specifies the restore behaviour for the kubernetes resource to be restored.
+                  Default value is "update"
+                type: string
+              force:
+                description: Set force to true if peer cluster(s) is not reachable
+                  and local cluster needs to perform takeover.
+                type: boolean
+              freezeProtectedNamespace:
+                default: Enforce
+                description: |-
+                  FreezeProtectedNamespace controls the DR namespace admission freeze (VIKE-6475).
+                  Enforce (default): deny third-party CREATE/UPDATE of workloads and Services, and
+                  CREATE/UPDATE/DELETE of PVCs, in the protected namespace while this cluster is a secondary for
+                  it. Observe: dry-run (Warn+Audit). Off: no freeze is installed. Requires OCP >= 4.17 (no-op below).
+                  NOTE: changing an existing plan from Enforce/Observe to Off removes the freeze automatically once
+                  this cluster is the primary for the namespace (e.g. after promotion). While this cluster is a
+                  settled secondary the freeze is held to prevent split-brain and is removed at the next role
+                  transition, on DisasterRecoveryPlan deletion, or immediately via the break-glass annotation
+                  (infoscale.veritas.com/freeze-break-glass=true), which takes effect even when Off. Clearing the
+                  break-glass annotation re-engages the freeze only while the mode is Enforce/Observe; under Off it
+                  does NOT re-arm (set the mode back to Enforce to re-protect). In YAML, quote the value ("Off") —
+                  a bare Off is parsed as a boolean.
+                enum:
+                - "Off"
+                - Observe
+                - Enforce
+                type: string
+              metadataSyncDetails:
+                description: Metadata sync details across cluster
+                items:
+                  description: |-
+                    MetadataSyncData records, per member cluster, the last metadata backup synced to it and whether it
+                    is still lagging.
+                  properties:
+                    backupName:
+                      description: Last successfully synced metadata backup for this
+                        cluster
+                      type: string
+                    clusterID:
+                      description: ClusterID is the member cluster this sync entry
+                        describes.
+                      type: string
+                    syncLag:
+                      description: SyncLag to determine whether last metadata backup
+                        is successfully synced to this peer cluster
+                      type: boolean
+                  required:
+                  - backupName
+                  - clusterID
+                  - syncLag
+                  type: object
+                type: array
+              preferredClusterList:
+                description: |-
+                  List Of member cluster(s) where this DRPlan can failOver.
+                  Sequence Of MemberCluster specified in this list denotes relative preference of member cluster(s).
+                  Must be subset of global cluster membership
+                items:
+                  type: string
+                type: array
+              primaryCluster:
+                description: |-
+                  Update this attribute to promote a cluster as primary for this DR Plan.
+
+                  May also hold the reserved value DrpPrimaryRaceLost, meaning the plan is deliberately
+                  UNOWNED: the cluster that was primary lost the CPS race (or its CP-Server majority),
+                  stood down, and does not know which peer - if any - won.
+                type: string
+              restoreOperandStatus:
+                default: true
+                description: |-
+                  RestoreOperandStatus controls whether a cross-cluster DR restore re-instates the .status subresource
+                  of the restored operand CUSTOM RESOURCES on the target (VIKE-6024 mechanism #2 / VIKE-6624). velero drops
+                  .status on restore; several operators read identity/state from it (for example oracle-mysql
+                  InnoDBCluster status.createTime, strimzi Kafka status.clusterId) and cannot adopt the replicated data
+                  without it. Default true: status is restored for every restored custom resource EXCEPT built-in API
+                  groups and controller-managed groups (OLM/GitOps infrastructure, whose controllers own those
+                  objects' .status), plus any type the customer opts out of via RestoreStatusExcludeResources. Set
+                  false to disable status restoration entirely.
+                type: boolean
+              restoreStatusExcludeResources:
+                description: |-
+                  RestoreStatusExcludeResources lists operand resource types (canonical "plural.group", for example
+                  "backups.postgresql.cnpg.io") to EXCLUDE from the default all-custom-resource status restore. It is
+                  matched EXACTLY on "<plural>.<group>". Applied on top of RestoreOperandStatus=true; ignored when it is
+                  false. This is the per-type opt-out; it complements (and is additive to) the always-on built-in-group
+                  and controller-managed-group (OLM/GitOps) safety filters. Prefer this over RestoreStatusResources
+                  unless you must pin an exact allow-list.
+                items:
+                  type: string
+                type: array
+              restoreStatusResources:
+                description: |-
+                  RestoreStatusResources optionally pins the exact operand resource types (canonical "plural.group",
+                  for example "kafkas.kafka.strimzi.io") whose .status is restored, narrowing the default
+                  auto-selection to just these types. The built-in-group and controller-managed-group (OLM/GitOps)
+                  safety filters STILL apply - an override can only shrink the safe set, never re-enable a built-in or
+                  controller-managed kind. Ignored when RestoreOperandStatus is false. Leave empty to use the default
+                  every-custom-resource behavior.
+                items:
+                  type: string
+                type: array
+              selector:
+                description: |-
+                  Specify namespace and optionally labels to decide what all
+                  needs to be part of Disaster Recovery Plan
+                properties:
+                  labels:
+                    description: |-
+                      Array of comma separated labels which can select persistent volumes to be replicated
+                      in more granular way.
+                      If multiple provided they will be joined by the OR operator.
+                    items:
+                      type: string
+                    type: array
+                  namespace:
+                    description: Name of namespace which is to be considered for storage
+                      replication
+                    type: string
+                required:
+                - namespace
+                type: object
+              veleroBkpName:
+                description: Velero backup name
+                type: string
+              webhookRecovery:
+                description: |-
+                  WebhookRecovery configures how a cross-cluster DR restore handles the operand's OWN failurePolicy:Fail
+                  admission webhook when that webhook blocks velero's restore write while the operand is still down
+                  (VIKE-6024 mechanism #1 / VIKE-6801). Leave unset for the default Proactive behavior — the operand's own
+                  webhook is exempted before the restore and re-armed once its backend serves, identical to the shipped
+                  behavior. Set a policy (see WebhookRecoveryPolicy) to opt into reactive (touch admission only on a proven
+                  block) or wait-for-backend postures. Only the operand's own webhook is ever exempted; a
+                  foreign policy engine or a url-backed webhook is always reported and never bypassed.
+                properties:
+                  backendWaitTimeout:
+                    description: |-
+                      BackendWaitTimeout is the grace window WaitForBackend waits for the operand's backend to recover on
+                      its own before it exempts the webhook. It is meaningful ONLY when Policy is WaitForBackend and is
+                      ignored (accepted but unused) for every other policy. If unset or zero with Policy=WaitForBackend the
+                      operator uses 3m. It is intentionally not defaulted in the CRD so its zero value stays "unset" for the
+                      other policies.
+                    type: string
+                  policy:
+                    default: Proactive
+                    description: |-
+                      Policy selects when the operator may exempt the DR manager ServiceAccount from the operand's own
+                      admission webhook during a restore. Defaults to Proactive (the shipped behavior).
+                    enum:
+                    - Proactive
+                    - OnBlock
+                    - WaitForBackend
+                    type: string
+                type: object
+            required:
+            - primaryCluster
+            - selector
+            type: object
+          status:
+            description: DisasterRecoveryPlanStatus defines the observed state of
+              DisasterRecoveryPlan.
+            properties:
+              backupRequestState:
+                description: BackupRequestState captures the current state of a Velero
+                  backup operation
+                properties:
+                  attributes:
+                    description: Attributes related to the request.
+                    properties:
+                      errorCount:
+                        description: Errors is the count of error messages generated
+                          during backup.
+                        type: integer
+                      itemsBackedUp:
+                        description: ItemsBackedUp represent the actual number of
+                          resources velero backed up.
+                        type: integer
+                      totalItems:
+                        description: TotalItems represent the total number of resources
+                          velero listed for backup.
+                        type: integer
+                      warningCount:
+                        description: Warnings is the count of warning messages generated
+                          during backup.
+                        type: integer
+                    type: object
+                  errorDetails:
+                    description: ErrorDetails related to this request.
+                    properties:
+                      additionalErrorMessages:
+                        additionalProperties:
+                          items:
+                            type: string
+                          type: array
+                        description: AdditionalErrorMessages contains the error/warning
+                          messages from the underlying library.
+                        nullable: true
+                        type: object
+                      errors:
+                        description: Errors has the error messages corresponding to
+                          the failure.
+                        type: string
+                      validationErrors:
+                        description: |-
+                          ValidationErrors is a slice of all validation errors (if
+                          applicable).
+                        items:
+                          type: string
+                        nullable: true
+                        type: array
+                    type: object
+                  phase:
+                    description: Phase is the current state of the Backup.
+                    enum:
+                    - New
+                    - InProgress
+                    - FailedValidation
+                    - Completed
+                    - PartiallyFailed
+                    - Failed
+                    type: string
+                type: object
+              conditions:
+                description: |-
+                  Conditions surfaces DR-plan sub-system state. Each recovery and fence mechanism emits its own
+                  condition Type; the set is additive and grows over time, so a consumer MUST match on Type and
+                  MUST NOT assume a fixed set. NamespaceFreeze (VIKE-6475 admission fence) — Status True while the
+                  protected namespace is fenced on this cluster (Reason Engaged/Observing), False when Released
+                  (normal promotion), BreakGlass (admin emergency override lifted the fence), Unavailable (VAP kind
+                  not served, OCP < 4.17), or ExemptionInvalid (fail-closed). Other Types include OperandRelink,
+                  OperandEmbeddedRemap, OperandStatusRestore, OperandWebhookNeutralize, and FailoverReadinessRisk.
+                  Additive/optional; list-map on Type.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              dataReplicationStatus:
+                description: Data replication status
+                type: string
+              failoverReadiness:
+                description: |-
+                  FailoverReadiness carries the machine-readable findings of the failover-readiness assessment
+                  (VIKE-6936/6937). The FailoverReadinessRisk condition is the at-a-glance verdict; this is the detail
+                  for tooling. Populated only on the settled primary by a COMPLETE scan; nil until the first one.
+                properties:
+                  findings:
+                    description: |-
+                      Findings is the bounded, worst-first list of failover-readiness findings from the last completed
+                      assessment. Empty when the last complete assessment found nothing. MaxItems mirrors the engine cap
+                      frStatusFindingCap; it is defense-in-depth at the API boundary (the engine already truncates to it).
+                    items:
+                      description: |-
+                        FailoverReadinessFinding is ONE failover-readiness finding on ONE object, surfaced for machine
+                        consumption alongside the human-readable FailoverReadinessRisk condition (VIKE-6936/6937). Field names
+                        mirror the engine's FRFinding and the wg-policy PolicyReport result vocabulary (source/category/severity/
+                        resource/message), so a future PolicyReport emitter is a pure mapping.
+                      properties:
+                        category:
+                          description: Category groups findings by kind of risk, e.g.
+                            "OperandConfig".
+                          type: string
+                        checkID:
+                          description: CheckID is the stable id of the producing check
+                            (== PolicyReport "source").
+                          type: string
+                        fieldPath:
+                          description: FieldPath is the path to the offending leaf;
+                            empty for an object-level finding.
+                          type: string
+                        impact:
+                          description: Impact is the concrete failover impact in customer
+                            terms.
+                          type: string
+                        object:
+                          description: Object is "<Kind>.<group>/<name>" of the affected
+                            object.
+                          type: string
+                        remediationHint:
+                          description: RemediationHint is what the customer should
+                            do about it.
+                          type: string
+                        severity:
+                          description: 'Severity is the advisory severity: "Warning"
+                            (may impair a failover) or "Info" (advisory only).'
+                          type: string
+                      type: object
+                    maxItems: 25
+                    type: array
+                    x-kubernetes-list-type: atomic
+                type: object
+              lastBackupName:
+                description: Last explicit metadata backup name
+                type: string
+              metadataSyncStatus:
+                description: Metadata Sync Status
+                type: string
+              phase:
+                description: Data replication plan phase
+                type: string
+              primaryCluster:
+                description: Current primary site for this DR plan
+                type: string
+              restoreRequestState:
+                description: RestoreRequestState captures the current state of a Velero
+                  restore operation.
+                properties:
+                  backupName:
+                    description: BackupName is the backup from which current restore
+                      is triggered
+                    type: string
+                  embeddedRemapSummary:
+                    description: |-
+                      EmbeddedRemapSummary records the outcome of the post-restore embedded-UID remap step (VIKE-6024
+                      mechanism #3). relink repairs metadata.ownerReferences, but velero restores object bodies verbatim,
+                      so a UID embedded ELSEWHERE (a spec field an operator uses to correlate objects across the
+                      cluster) survives carrying its stale SOURCE-cluster value. A non-nil value is the done-marker for
+                      this restore (run once, then a no-op); if the status write is lost the next pass safely re-runs (the
+                      remap is idempotent).
+                    properties:
+                      alreadyCorrect:
+                        description: |-
+                          AlreadyCorrect is the number of matched fields already holding the live UID, already moved off the
+                          stale value, or gone (an idempotent re-run) — a success, counted so a re-run reporting remapped=0 is
+                          not mistaken for "the remap did nothing".
+                        type: integer
+                      degraded:
+                        description: |-
+                          Degraded is true when the pass did not fully apply (Failed, Unresolved, or Rejected > 0). A remap
+                          SKIPPED because the admission fence was not enforcing does NOT set this field: a skip does not run the
+                          pass and leaves this Summary nil (it is surfaced solely by the OperandEmbeddedRemap condition,
+                          Reason=Skipped).
+                        type: boolean
+                      discovered:
+                        description: Discovered is the number of restored operand
+                          objects matched by an embedded-remap rule.
+                        type: integer
+                      failed:
+                        description: Failed is the number of remap reads/patches that
+                          failed (best-effort; the pass continues).
+                        type: integer
+                      message:
+                        description: Message is a short human-readable summary of
+                          the embedded-remap outcome.
+                        type: string
+                      rejected:
+                        description: |-
+                          Rejected is the number of embedded references whose referent was present but NOT restored this pass (a
+                          stale same-name leftover); the stale UID is left in place (anti-forgery — its live UID is not trusted).
+                        type: integer
+                      remapped:
+                        description: Remapped is the number of stale embedded-UID
+                          fields this pass rewrote to the referent's live UID.
+                        type: integer
+                      skipped:
+                        description: Skipped is the number of matched objects not
+                          restored this pass (anti-forgery) or absent on the target.
+                        type: integer
+                      unresolved:
+                        description: |-
+                          Unresolved is the number of embedded references whose referent (a known backed-up object) could not be
+                          found live on the target this pass; the stale UID is left in place (a broken cross-object reference).
+                        type: integer
+                    required:
+                    - alreadyCorrect
+                    - degraded
+                    - discovered
+                    - failed
+                    - rejected
+                    - remapped
+                    - skipped
+                    - unresolved
+                    type: object
+                  errorDetails:
+                    description: ErrorDetails defines the error details for the restore
+                      operation
+                    properties:
+                      additionalErrorInfo:
+                        description: AdditionalErrorInfo carries extra per-level (warning/error)
+                          detail from the underlying restore library.
+                        items:
+                          description: |-
+                            AdditionalErrorInfo is one extra error/warning line from the underlying restore library: a severity
+                            Level and its Msg.
+                          properties:
+                            level:
+                              type: string
+                            msg:
+                              type: string
+                          type: object
+                        type: array
+                      errCode:
+                        type: integer
+                      errMessage:
+                        type: string
+                    type: object
+                  phase:
+                    description: Phase is the current state of the Restore.
+                    enum:
+                    - New
+                    - Queued
+                    - InProgress
+                    - Completed
+                    - Failed
+                    - BackupNotFound
+                    - PartiallyFailed
+                    type: string
+                  relinkSummary:
+                    description: |-
+                      RelinkSummary records the outcome of the post-restore ownerReference relink (VIKE-6738). A
+                      non-nil value is also the done-marker: the reconcile runs the relink once per restore, then
+                      leaves this set so a later pass is a no-op. If the status write is lost before it persists, the
+                      next pass safely re-runs (the relink is idempotent).
+                    properties:
+                      alreadyOwned:
+                        description: |-
+                          AlreadyOwned is the number of children that already carried the correct ownerReference — an
+                          idempotent re-run (for example a second restore during the same failover). It is a success: it is
+                          counted so a re-run reporting patched=0 is not mistaken for "relink did nothing".
+                        type: integer
+                      conflicted:
+                        description: |-
+                          Conflicted is the number of children a DIFFERENT controller already owns; relink never displaces an
+                          existing controller (kubernetes allows one), so the native ownership graph was not reproduced there.
+                        type: integer
+                      degraded:
+                        description: |-
+                          Degraded is true when the pass did not fully rebuild the graph (Unresolved, Rejected, Conflicted,
+                          Malformed, or Failed > 0). A relink SKIPPED because the admission fence was not enforcing does NOT set
+                          this field: a skip does not run the pass and leaves this Summary nil (it is surfaced solely by the
+                          OperandRelink condition, Reason=Skipped).
+                        type: boolean
+                      discovered:
+                        description: Discovered is the number of restored objects
+                          that natively carried an ownerReference.
+                        type: integer
+                      failed:
+                        description: |-
+                          Failed is the number of children whose ownerReference patch failed (for example an RBAC or
+                          finalizers denial); the pass continues so one failure does not block the rest.
+                        type: integer
+                      malformed:
+                        description: |-
+                          Malformed is the number of backup manifests that could not be decoded (a corrupt backup surfaces
+                          here instead of a silently-incomplete graph).
+                        type: integer
+                      message:
+                        description: Message is a short human-readable summary of
+                          the relink outcome.
+                        type: string
+                      patched:
+                        description: Patched is the number of children whose ownerReferences
+                          were rebuilt.
+                        type: integer
+                      rejected:
+                        description: |-
+                          Rejected is the number of owner references whose owner was present but not restored this pass (a
+                          stale leftover); the child was never linked to it (anti-forgery).
+                        type: integer
+                      skipped:
+                        description: |-
+                          Skipped is the number of children absent on the target, not restored this pass, or with no
+                          relinkable (custom-resource) owner.
+                        type: integer
+                      unresolved:
+                        description: |-
+                          Unresolved is the number of owner references whose owner was not found on the target; the child
+                          was left ownerless (the garbage-collection-safe floor).
+                        type: integer
+                    required:
+                    - alreadyOwned
+                    - conflicted
+                    - degraded
+                    - discovered
+                    - failed
+                    - malformed
+                    - patched
+                    - rejected
+                    - skipped
+                    - unresolved
+                    type: object
+                  retryCount:
+                    description: RetryCount current BSL restore retries on failure
+                    type: integer
+                  statusRestoreSummary:
+                    description: |-
+                      StatusRestoreSummary records the outcome of the post-restore operand .status seed pass (VIKE-6024
+                      mechanism #2 / VIKE-6624). velero drops the .status subresource on restore, so an operator that reads
+                      identity/state from it (for example cnpg Cluster status.currentPrimary) cannot adopt the replicated
+                      data. This pass SEEDS each selected operand CR's backed-up .status to guide the operator's first
+                      post-failover reconcile and verifies the seed WRITE landed. A non-nil value is the done-marker for this
+                      restore (Phase is "Seeded", the single terminal phase; Degraded is true when the seed pass did not
+                      fully apply); if the status write is lost before the marker is set the next pass safely re-runs (the
+                      seed is idempotent). F1 does not judge operator convergence — that is the operator's own status/health.
+                    properties:
+                      degraded:
+                        description: |-
+                          Degraded is true when the seed pass did not fully apply (a seed write did not land, a status patch
+                          failed, or the backup index could not be read). It reflects the seed pass only, NOT operator
+                          convergence. A seed SKIPPED because the admission fence was not enforcing does NOT set this field: a
+                          skip does not run the pass and leaves this Summary nil (it is surfaced solely by the
+                          OperandStatusRestore condition, Reason=Skipped).
+                        type: boolean
+                      degradedRefs:
+                        description: |-
+                          DegradedRefs names the objects that degraded (an orphan status UID's missing referent, a seed write
+                          that did not land, or a status patch that failed), so the failure is never silent.
+                        items:
+                          type: string
+                        type: array
+                      excluded:
+                        description: |-
+                          Excluded is the number of backed-up operand CR objects whose type was excluded from status restore
+                          (a built-in group, a controller-managed group (OLM/GitOps), or a customer opt-out) — recorded so an
+                          operator can see the scope, never a failure.
+                        type: integer
+                      failed:
+                        description: Failed is the number of seed reads/patches/verifies
+                          that failed (best-effort; the pass continues).
+                        type: integer
+                      message:
+                        description: Message is a short human-readable summary of
+                          the status-restore outcome.
+                        type: string
+                      overwritten:
+                        description: |-
+                          Overwritten is the number of seeded CRs whose write LANDED but whose .status the owning operator had
+                          already recomputed before the read-back — the delivered-then-recomputed outcome of a healthy
+                          self-recomputing operator. It is a success (the seed was delivered), NOT a failure; it is persisted so
+                          the common healthy case is not read as verified=0.
+                        type: integer
+                      phase:
+                        description: |-
+                          Phase is the done-marker phase. "Seeded" is the single terminal phase — the seed was applied and the
+                          write verified, or the seed was opted out (RestoreOperandStatus=false). Whether the pass degraded is
+                          carried by the Degraded field, not by a separate phase.
+                        type: string
+                      restored:
+                        description: Restored is the number of operand CRs whose .status
+                          was seeded (written to the live object) this pass.
+                        type: integer
+                      skipped:
+                        description: |-
+                          Skipped is the number of CRs absent on the target, not restored this pass (anti-forgery), or with no
+                          .status in the backup — not a failure.
+                        type: integer
+                      verified:
+                        description: |-
+                          Verified is the number of seeded CRs whose write was confirmed to have landed by a live quorum GET
+                          while the fence was still enforcing (catches a silent apiserver drop of a mis-targeted status write).
+                        type: integer
+                    required:
+                    - degraded
+                    - excluded
+                    - failed
+                    - overwritten
+                    - restored
+                    - skipped
+                    - verified
+                    type: object
+                  webhookRecoverySummary:
+                    description: |-
+                      WebhookRecoverySummary records the reactive admission-webhook-recovery state for this restore
+                      (VIKE-6801, spec.webhookRecovery policies OnBlock/WaitForBackend): the webhook names
+                      observed denying the restore this cycle, the WaitForBackend deadline anchor, and the
+                      consecutive-blocked-pass counter that bounds the foreign-denier give-up. It is set on the restore stage's
+                      accumulated status object (never an independent in-stage patch) and reset by clearPostRestoreDoneMarkers
+                      on a new backup. Left nil under the default Proactive policy.
+                    properties:
+                      blockPasses:
+                        description: |-
+                          BlockPasses counts consecutive failed restore attempts that carried ANY observed webhook denier
+                          (self-referential or foreign). It bounds the give-up for a block no policy will neutralize - the
+                          foreign-denier case under any policy - on a dedicated counter
+                          so the restore RetryCount is never overloaded. Reset when the block clears.
+                        type: integer
+                      observedDeniers:
+                        description: |-
+                          ObservedDeniers are the admission-webhook names (parsed from the restore result) that denied the
+                          restore on the most recent pass. Names ONLY — self-referential vs foreign is re-resolved LIVE on each
+                          decision pass, never cached here, so a webhook that changed its backend between passes is classified
+                          correctly and never wrongly exempted.
+                        items:
+                          type: string
+                        type: array
+                      waitStartedAt:
+                        description: |-
+                          WaitStartedAt anchors the WaitForBackend grace window: set on the first pass a self-referential denier
+                          is observed, cleared when the block clears. Read defensively (clamped to now if it is in the future)
+                          so a node clock jump cannot create an unbounded wait.
+                        format: date-time
+                        type: string
+                    type: object
+                type: object
+              scheduleStatus:
+                description: Schedule status
+                enum:
+                - SCHEDULE_STARTED
+                - SCHEDULE_STOPPED
+                type: string
+              vacReapplyStatus:
+                description: |-
+                  VACReapplyStatus records the post-restore VolumeAttributesClass re-apply sub-stage:
+                  after data restore the DR operator re-attaches each restored PVC's original
+                  VolumeAttributesClass (velero strips it on restore). nil until the sub-stage begins.
+                properties:
+                  message:
+                    description: Message is a human-readable summary of the current
+                      state.
+                    type: string
+                  phase:
+                    description: Phase is the high-level state of the VAC re-apply
+                      sub-stage.
+                    enum:
+                    - Applying
+                    - Applied
+                    - Failed
+                    type: string
+                type: object
+              vmStartupStatus:
+                description: |-
+                  VMStartupStatus records that this plan ensured the cluster-wide ordered VM
+                  startup runner after restore.
+                properties:
+                  jobName:
+                    description: JobName is the name of the Job driving the ordered
+                      startup.
+                    type: string
+                  message:
+                    description: Message is a human-readable summary of the current
+                      state.
+                    type: string
+                  pendingVirtualMachines:
+                    description: PendingVirtualMachines is a bounded list of this
+                      plan's VMs not yet past the health gate.
+                    items:
+                      type: string
+                    type: array
+                  phase:
+                    description: Phase is the high-level state of the ordered start.
+                    enum:
+                    - Launched
+                    - Completed
+                    - Failed
+                    type: string
+                  readyVirtualMachines:
+                    description: ReadyVirtualMachines is how many of this plan's VMs
+                      have started and passed the health gate.
+                    format: int32
+                    type: integer
+                  totalVirtualMachines:
+                    description: TotalVirtualMachines is the number of this plan's
+                      VMs included in the ordered startup.
+                    format: int32
+                    type: integer
+                type: object
+              webhookNeutralizeState:
+                description: |-
+                  WebhookNeutralizeState is the crash-safe re-arm work-list for mechanism #1 (VIKE-6024): the
+                  self-referential admission webhooks this cluster exempted the DR manager on during a failover restore,
+                  each pending removal of that exemption once its operand backend is healthy again. It is a TOP-LEVEL
+                  status field (NOT under restoreRequestState) so it SURVIVES the restore-state reset at the end of the
+                  going-online cycle; re-arm then keeps converging on the settled primary until every exemption is
+                  removed. Self-clears (nil) when all entries are re-armed.
+                properties:
+                  entries:
+                    description: Entries is the per-webhook neutralize record.
+                    items:
+                      description: NeutralizedWebhook records one neutralized admission-webhook
+                        entry so it can be re-armed exactly.
+                      properties:
+                        configKind:
+                          description: ConfigKind is ValidatingWebhookConfiguration
+                            or MutatingWebhookConfiguration.
+                          type: string
+                        configName:
+                          description: ConfigName is the webhook configuration object
+                            name.
+                          type: string
+                        serviceName:
+                          type: string
+                        serviceNamespace:
+                          description: |-
+                            ServiceNamespace/ServiceName identify the backend Service (used to gate re-arm on the backend
+                            being reachable again).
+                          type: string
+                        state:
+                          description: State is Neutralized or Rearmed.
+                          type: string
+                        webhookName:
+                          description: WebhookName is the specific webhooks[].name
+                            entry that was neutralized.
+                          type: string
+                      required:
+                      - configKind
+                      - configName
+                      - serviceName
+                      - serviceNamespace
+                      - state
+                      - webhookName
+                      type: object
+                    type: array
+                  message:
+                    description: Message is a short human-readable summary.
+                    type: string
+                type: object
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

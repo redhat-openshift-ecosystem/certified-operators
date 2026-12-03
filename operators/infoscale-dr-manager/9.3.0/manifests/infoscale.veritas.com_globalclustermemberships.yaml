@@ -1,0 +1,266 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from: infoscale-vtas/infoscale-dr-webhook-cert
+    controller-gen.kubebuilder.io/version: v0.19.0
+  creationTimestamp: null
+  name: globalclustermemberships.infoscale.veritas.com
+spec:
+  conversion:
+    strategy: Webhook
+    webhook:
+      clientConfig:
+        service:
+          name: infoscale-dr-webhook-service
+          namespace: infoscale-vtas
+          path: /convert
+      conversionReviewVersions:
+      - v1
+  group: infoscale.veritas.com
+  names:
+    kind: GlobalClusterMembership
+    listKind: GlobalClusterMembershipList
+    plural: globalclustermemberships
+    shortNames:
+    - gcm
+    singular: globalclustermembership
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.localClusterName
+      name: Cluster Name
+      type: string
+    - jsonPath: .status.phase
+      name: Cluster State
+      type: string
+    - jsonPath: .status.globalClusterProtocol
+      name: Protocol
+      type: string
+    - jsonPath: .status.peerClusterLinkState
+      name: Peer Link State
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: GlobalClusterMembership is the Schema for the globalclustermemberships
+          API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: GlobalClusterMembershipSpec defines the desired state of
+              GlobalClusterMembership.
+            properties:
+              backupClusterScopeCRD:
+                description: Include Cluster-scoped Custom resources (CRDs) in drplan
+                  backup, Default value is true
+                type: boolean
+              coordinationPoints:
+                description: |-
+                  CoordinationPoints lists the Coordination Point (CP) Servers used for
+                  partition-safe AutoFailOver arbitration. Each entry is identified
+                  by address[:port] only; majority = floor(N/2)+1 is counted over these addresses.
+                items:
+                  description: |-
+                    CoordinationPoint identifies one Coordination Point (CP) Server used for CPS
+                    arbitration. Identity is Address[:Port]; there is deliberately no
+                    name field. Shared with the cluster-side GCO-DR arbitrator.
+                  properties:
+                    address:
+                      description: CP Server address (IP or hostname).
+                      type: string
+                    port:
+                      description: 'CP Server port. Default: 443'
+                      type: string
+                  required:
+                  - address
+                  type: object
+                type: array
+              counterMissTolerance:
+                description: |-
+                  Every 60 seconds, tries to heartbeat with peer clusters.
+                  If heartbeat missed more than CounterMissTolerance times, then move to FAULTED state.
+                  Default value is 5.
+                maximum: 10
+                minimum: 3
+                type: integer
+              datarepRefreshStatusFrequency:
+                description: |-
+                  Refresh data replication status after specified minutes.
+                  Default is 10 minutes.
+                maximum: 30
+                minimum: 5
+                type: integer
+              gcoDomain:
+                description: |-
+                  GcoDomain is the CPS arbitration domain id (gco_member.domain_id), shared and
+                  identical on both sites. Scopes the roster and per-DRPlan ownership rows.
+                type: string
+              globalClusterOperation:
+                description: |-
+                  User/Orchestrator initiated operation on Global Cluster Membership.
+                  Default value is "none", idle state.
+                  "localbuild: User seeding cluster membership, validating local copy of GCM.
+                enum:
+                - none
+                - localbuild
+                type: string
+              globalClusterProtocol:
+                description: |-
+                  Protocol represents behavior of the cluster.
+                  Cluster can support multiple protocols. Please see the controller logs for list of supported protocols.
+                type: integer
+              globalMemberClusters:
+                description: Details of Member Cluster(s)
+                items:
+                  properties:
+                    clusterID:
+                      description: Cluster ID
+                      maxLength: 16
+                      type: string
+                    drControllerAddress:
+                      description: Address Used For Communicating With Peer Cluster’s
+                        DR Controller
+                      type: string
+                    drControllerPort:
+                      description: 'Port Used For DR Controller. Default: 14155'
+                      type: string
+                  required:
+                  - clusterID
+                  - drControllerAddress
+                  type: object
+                type: array
+              localClusterName:
+                description: Out Of MemberCluster(s), Specify Local Cluster Name
+                maxLength: 16
+                type: string
+              maximumMetadataCopies:
+                description: |-
+                  Application metadata backup maximum copies per DR plan.
+                  Default value is 5.
+                maximum: 20
+                minimum: 5
+                type: integer
+              metadataBackupInterval:
+                description: |-
+                  Application metadata backup sync frequency to DR site(s) in minutes.
+                  Default value is 15.
+                maximum: 60
+                minimum: 5
+                type: integer
+              vmStartupHealthGate:
+                default: vmi-running
+                description: |-
+                  Readiness gate for DR ordered VM startup. "vmi-running" waits for the
+                  guest-agent heartbeat and falls back to the VM reaching Running when no agent
+                  is present; "vmi-heartbeat" requires the guest-agent heartbeat. Default is
+                  "vmi-running".
+                enum:
+                - vmi-running
+                - vmi-heartbeat
+                type: string
+              vmStartupPriorityTimeout:
+                default: 5
+                description: |-
+                  Per-priority deadline for DR ordered VM startup, in minutes. Between 1 and 60.
+                  Default is 5.
+                format: int32
+                maximum: 60
+                minimum: 1
+                type: integer
+              vmStartupWarmupDelay:
+                default: 0
+                description: |-
+                  Warm-up delay for DR ordered VM startup, in seconds, applied after a priority passes
+                  its health gate and before the run advances to the next priority. It gives the
+                  applications inside the tier's VMs time to start. Between 0 and 3600. Default is 0
+                  (disabled). Applies to both the "vmi-running" and "vmi-heartbeat" gates.
+                format: int32
+                maximum: 3600
+                minimum: 0
+                type: integer
+            required:
+            - globalMemberClusters
+            - localClusterName
+            type: object
+          status:
+            description: GlobalClusterMembershipStatus defines the observed state
+              of GlobalClusterMembership.
+            properties:
+              coordinationPointState:
+                additionalProperties:
+                  type: string
+                description: |-
+                  CoordinationPointState captures reachability of each configured CP Server
+                  (address:port -> ALIVE|DOWN) observed during the periodic CPS heartbeat.
+                type: object
+              drPlanArbitrationState:
+                additionalProperties:
+                  type: string
+                description: |-
+                  DRPlanArbitrationState captures the last CPS arbitration verdict/action per
+                  DRPlan (namespace.name -> HOLD|RACE|RETAIN|TAKEOVER_FORCE|OFFLINE|STATUS_QUO).
+                type: object
+              globalClusterProtocol:
+                description: |-
+                  Protocol represents behavior of the cluster.
+                  Cluster can support multiple protocols. Please see the controller logs for list of supported protocols.
+                type: integer
+              licenseCRCreationTimestamp:
+                description: Details of licensing CR creation time
+                maxLength: 100
+                type: string
+              peerClusterLinkState:
+                additionalProperties:
+                  description: Possible peer link states
+                  enum:
+                  - UNKNOWN
+                  - DISCOVER
+                  - HB_ALIVE
+                  - CONNECTED
+                  - HB_DOWN_CONNECTED
+                  - FAULTED
+                  - EXITING
+                  - EXITED
+                  type: string
+                description: Map of MemberCluster and PeerLinkState
+                type: object
+              phase:
+                description: State of Global Cluster Membership
+                enum:
+                - UNKNOWN
+                - DISCOVER_WAIT
+                - ADMIN_WAIT
+                - RUNNING
+                - EXITING
+                - EXITED
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

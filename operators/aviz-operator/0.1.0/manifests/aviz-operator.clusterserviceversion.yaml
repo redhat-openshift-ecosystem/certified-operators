@@ -1,0 +1,422 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: ClusterServiceVersion
+metadata:
+  annotations:
+    alm-examples: |-
+      [
+        {
+          "apiVersion": "ones.aviznetworks.com/v1alpha1",
+          "kind": "GPUAllocation",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "kustomize",
+              "app.kubernetes.io/name": "aviz-operator"
+            },
+            "name": "tenant1-gpus"
+          },
+          "spec": {
+            "scope": "ParticularGPU",
+            "servers": [
+              {
+                "gpus": [
+                  "G0",
+                  "G1",
+                  "G2",
+                  "G3"
+                ],
+                "name": "hgx-su00-h02",
+                "scaleUnitIndex": "0",
+                "shared": true
+              }
+            ],
+            "tenantRef": "tenant1"
+          }
+        },
+        {
+          "apiVersion": "ones.aviznetworks.com/v1alpha1",
+          "kind": "GPUAllocation",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "kustomize",
+              "app.kubernetes.io/name": "aviz-operator"
+            },
+            "name": "tenant1-servers"
+          },
+          "spec": {
+            "scope": "WholeServer",
+            "servers": [
+              {
+                "name": "hgx-su00-h00"
+              },
+              {
+                "name": "hgx-su00-h01"
+              }
+            ],
+            "tenantRef": "tenant1"
+          }
+        },
+        {
+          "apiVersion": "ones.aviznetworks.com/v1alpha1",
+          "kind": "Tenant",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "kustomize",
+              "app.kubernetes.io/name": "aviz-operator"
+            },
+            "name": "tenant1"
+          },
+          "spec": {
+            "deletionPolicy": "Delete",
+            "description": "Training cluster tenant",
+            "fabric": "Fab101",
+            "maxGpusAllowed": 64,
+            "shared": false
+          }
+        },
+        {
+          "apiVersion": "ones.aviznetworks.com/v1alpha1",
+          "kind": "VPCPeering",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "kustomize",
+              "app.kubernetes.io/name": "aviz-operator"
+            },
+            "name": "tenant1-storage-route-leak"
+          },
+          "spec": {
+            "deletionPolicy": "Delete",
+            "fabric": "Fab101",
+            "peerVpc": "Fab101-Storage-VPC",
+            "vpc": "tenant1-Fab101-north-south"
+          }
+        }
+      ]
+    capabilities: Basic Install
+    createdAt: "2026-12-03T20:07:08Z"
+    features.operators.openshift.io/cnf: "false"
+    features.operators.openshift.io/cni: "false"
+    features.operators.openshift.io/csi: "false"
+    features.operators.openshift.io/disconnected: "false"
+    features.operators.openshift.io/fips-compliant: "false"
+    features.operators.openshift.io/proxy-aware: "false"
+    features.operators.openshift.io/tls-profiles: "false"
+    features.operators.openshift.io/token-auth-aws: "false"
+    features.operators.openshift.io/token-auth-azure: "false"
+    features.operators.openshift.io/token-auth-gcp: "false"
+    operatorframework.io/suggested-namespace: aviz-operator-system
+    operators.operatorframework.io/builder: operator-sdk-v1.42.3
+    operators.operatorframework.io/project_layout: go.kubebuilder.io/v4
+  name: aviz-operator.v0.1.0
+  namespace: placeholder
+spec:
+  apiservicedefinitions: {}
+  customresourcedefinitions:
+    owned:
+      - description: GPUAllocation attaches GPU servers, or individual GPUs, to a Tenant.
+        displayName: GPUAllocation
+        kind: GPUAllocation
+        name: gpuallocations.ones.aviznetworks.com
+        version: v1alpha1
+      - description: Tenant is a ONES Spectrum-X tenant on one fabric.
+        displayName: Tenant
+        kind: Tenant
+        name: tenants.ones.aviznetworks.com
+        version: v1alpha1
+      - description: VPCPeering leaks routes between two VPCs on a ONES fabric.
+        displayName: VPCPeering
+        kind: VPCPeering
+        name: vpcpeerings.ones.aviznetworks.com
+        version: v1alpha1
+  description: |
+    aviz-operator manages Aviz ONES Spectrum-X fabrics from Kubernetes. You
+    declare ONES tenants, GPU server allocations and VPC peerings as
+    Kubernetes objects, and the operator creates, updates and deletes them in
+    ONES Fabric Manager.
+
+    Create the Secret `ones-credentials` in the operator's namespace with
+    ONES_HOST, ONES_USERNAME and ONES_PASSWORD. The operator installs without
+    it and reports the missing settings; restart it after creating the Secret.
+
+    If the ONES certificate is signed by a private or self-signed CA, put that
+    CA in the Secret `ones-tls` as `ca.crt` and set
+    ONES_CA_FILE=/etc/ones-tls/ca.crt in `ones-credentials`, so the certificate
+    is still verified. ONES_INSECURE=true turns verification off; use it only
+    for testing.
+  displayName: Aviz ONES Operator
+  icon:
+    - base64data: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTIiIGZpbGw9IiMxZDRmOTEiLz48ZyBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgZmlsbD0ibm9uZSI+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iNiIvPjxjaXJjbGUgY3g9IjQ0IiBjeT0iMjAiIHI9IjYiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjQ0IiByPSI2Ii8+PHBhdGggZD0iTTI1IDIzbDUgMTZNMzkgMjNsLTUgMTZNMjYgMjBoMTIiLz48L2c+PC9zdmc+
+      mediatype: image/svg+xml
+  install:
+    spec:
+      clusterPermissions:
+        - rules:
+            - apiGroups:
+                - ones.aviznetworks.com
+              resources:
+                - gpuallocations
+                - tenants
+                - vpcpeerings
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - ones.aviznetworks.com
+              resources:
+                - gpuallocations/finalizers
+                - tenants/finalizers
+                - vpcpeerings/finalizers
+              verbs:
+                - update
+            - apiGroups:
+                - ones.aviznetworks.com
+              resources:
+                - gpuallocations/status
+                - tenants/status
+                - vpcpeerings/status
+              verbs:
+                - get
+                - patch
+                - update
+            - apiGroups:
+                - authentication.k8s.io
+              resources:
+                - tokenreviews
+              verbs:
+                - create
+            - apiGroups:
+                - authorization.k8s.io
+              resources:
+                - subjectaccessreviews
+              verbs:
+                - create
+          serviceAccountName: aviz-operator-controller-manager
+      deployments:
+        - label:
+            app.kubernetes.io/managed-by: kustomize
+            app.kubernetes.io/name: aviz-operator
+            control-plane: controller-manager
+          name: aviz-operator-controller-manager
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: aviz-operator
+                control-plane: controller-manager
+            strategy: {}
+            template:
+              metadata:
+                annotations:
+                  kubectl.kubernetes.io/default-container: manager
+                labels:
+                  app.kubernetes.io/name: aviz-operator
+                  control-plane: controller-manager
+              spec:
+                containers:
+                  - args:
+                      - --metrics-bind-address=:8443
+                      - --leader-elect
+                      - --health-probe-bind-address=:8081
+                      - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+                      - --webhook-port=9443
+                    command:
+                      - /manager
+                    envFrom:
+                      - secretRef:
+                          name: ones-credentials
+                          optional: true
+                    image: registry.connect.redhat.com/aviznetworks/aviz-operator@sha256:ae1c3b1fb3638823d6bcfc8c4686a1d5729697c5ddb240d91458cad69979aff8
+                    livenessProbe:
+                      httpGet:
+                        path: /healthz
+                        port: 8081
+                      initialDelaySeconds: 15
+                      periodSeconds: 20
+                    name: manager
+                    ports:
+                      - containerPort: 8081
+                        name: health
+                        protocol: TCP
+                      - containerPort: 9443
+                        name: webhook-server
+                        protocol: TCP
+                    readinessProbe:
+                      httpGet:
+                        path: /readyz
+                        port: 8081
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
+                    resources:
+                      limits:
+                        cpu: 500m
+                        memory: 128Mi
+                      requests:
+                        cpu: 10m
+                        memory: 64Mi
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop:
+                          - ALL
+                      readOnlyRootFilesystem: true
+                    volumeMounts:
+                      - mountPath: /etc/ones-tls
+                        name: ones-tls
+                        readOnly: true
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile:
+                    type: RuntimeDefault
+                serviceAccountName: aviz-operator-controller-manager
+                terminationGracePeriodSeconds: 10
+                volumes:
+                  - name: ones-tls
+                    secret:
+                      optional: true
+                      secretName: ones-tls
+      permissions:
+        - rules:
+            - apiGroups:
+                - ""
+              resources:
+                - configmaps
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+            - apiGroups:
+                - coordination.k8s.io
+              resources:
+                - leases
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+            - apiGroups:
+                - ""
+              resources:
+                - events
+              verbs:
+                - create
+                - patch
+          serviceAccountName: aviz-operator-controller-manager
+    strategy: deployment
+  installModes:
+    - supported: false
+      type: OwnNamespace
+    - supported: false
+      type: SingleNamespace
+    - supported: false
+      type: MultiNamespace
+    - supported: true
+      type: AllNamespaces
+  keywords:
+    - ones
+    - spectrum-x
+    - networking
+    - gpu
+    - tenant
+  links:
+    - name: Source
+      url: https://github.com/AvizNetworks/aviz-operator
+  maintainers:
+    - email: rishab.haltore@aviznetworks.com
+      name: Rishab Arun Haltore
+  maturity: alpha
+  minKubeVersion: 1.31.0
+  provider:
+    name: Aviz Networks
+    url: https://aviznetworks.com
+  relatedImages:
+    - image: registry.connect.redhat.com/aviznetworks/aviz-operator@sha256:ae1c3b1fb3638823d6bcfc8c4686a1d5729697c5ddb240d91458cad69979aff8
+      name: manager
+  version: 0.1.0
+  webhookdefinitions:
+    - admissionReviewVersions:
+        - v1
+      containerPort: 443
+      deploymentName: aviz-operator-controller-manager
+      failurePolicy: Ignore
+      generateName: vgpuallocation-update-v1alpha1.kb.io
+      rules:
+        - apiGroups:
+            - ones.aviznetworks.com
+          apiVersions:
+            - v1alpha1
+          operations:
+            - UPDATE
+          resources:
+            - gpuallocations
+      sideEffects: None
+      targetPort: 9443
+      type: ValidatingAdmissionWebhook
+      webhookPath: /validate-ones-aviznetworks-com-v1alpha1-gpuallocation
+    - admissionReviewVersions:
+        - v1
+      containerPort: 443
+      deploymentName: aviz-operator-controller-manager
+      failurePolicy: Fail
+      generateName: vgpuallocation-v1alpha1.kb.io
+      rules:
+        - apiGroups:
+            - ones.aviznetworks.com
+          apiVersions:
+            - v1alpha1
+          operations:
+            - CREATE
+          resources:
+            - gpuallocations
+      sideEffects: None
+      targetPort: 9443
+      type: ValidatingAdmissionWebhook
+      webhookPath: /validate-ones-aviznetworks-com-v1alpha1-gpuallocation
+    - admissionReviewVersions:
+        - v1
+      containerPort: 443
+      deploymentName: aviz-operator-controller-manager
+      failurePolicy: Fail
+      generateName: vtenant-v1alpha1.kb.io
+      rules:
+        - apiGroups:
+            - ones.aviznetworks.com
+          apiVersions:
+            - v1alpha1
+          operations:
+            - CREATE
+          resources:
+            - tenants
+      sideEffects: None
+      targetPort: 9443
+      type: ValidatingAdmissionWebhook
+      webhookPath: /validate-ones-aviznetworks-com-v1alpha1-tenant
+    - admissionReviewVersions:
+        - v1
+      containerPort: 443
+      deploymentName: aviz-operator-controller-manager
+      failurePolicy: Fail
+      generateName: vvpcpeering-v1alpha1.kb.io
+      rules:
+        - apiGroups:
+            - ones.aviznetworks.com
+          apiVersions:
+            - v1alpha1
+          operations:
+            - CREATE
+          resources:
+            - vpcpeerings
+      sideEffects: None
+      targetPort: 9443
+      type: ValidatingAdmissionWebhook
+      webhookPath: /validate-ones-aviznetworks-com-v1alpha1-vpcpeering

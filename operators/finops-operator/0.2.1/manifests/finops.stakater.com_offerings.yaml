@@ -1,0 +1,436 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  creationTimestamp: null
+  name: offerings.finops.stakater.com
+spec:
+  group: finops.stakater.com
+  names:
+    kind: Offering
+    listKind: OfferingList
+    plural: offerings
+    singular: offering
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.ready
+      name: Ready
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          Offering describes a cost driving entity
+          It owns the rules for how the base cost for that entity is collected and calculated
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: OfferingSpec defines the desired state of Offering.
+            properties:
+              compatibility:
+                description: |-
+                  Compatibility can be used for ensuring that any subscription created for this offering
+                  has the required offerings actively subscribed elsewhere in the same family tree
+                properties:
+                  requiredOfferings:
+                    description: |-
+                      RequiredOfferings lists offerings that must be covered by an active subscription in
+                      the same family (the connected tree sharing a root ancestor) for a subscription to
+                      this offering to activate. Coverage spans the whole family EXCEPT the subscription's
+                      own subtree: ancestors, siblings, uncles, and cousins all count; the subscription's
+                      own children and descendants do not. A root subscription's subtree is the entire
+                      family, so a requirement-bearing root can never be covered.
+                    items:
+                      properties:
+                        name:
+                          type: string
+                        namespace:
+                          description: |-
+                            Namespace of the referenced object. Must be set explicitly — references are
+                            never resolved against the referrer's namespace, so the same reference always
+                            means the same object no matter where it is authored. MinLength guards against
+                            an empty string, which +required alone would accept.
+                          minLength: 1
+                          type: string
+                      required:
+                      - name
+                      - namespace
+                      type: object
+                    type: array
+                type: object
+              lifecycle:
+                description: Lifecycle defines how subscriptions to this offering
+                  behave during certain lifecycle events
+                properties:
+                  allowOverride:
+                    description: AllowOverride allows the subscription to override
+                      the lifecycle settings
+                    type: boolean
+                  onParentDeactivate:
+                    default: Deactivate
+                    description: |-
+                      OnParentDeactivate toggles whether subscriptions to this offering should be deactivated when their parent subscription is deactivated
+                      - Deactivate: this subscription also deactivates.
+                      - Orphan: this subscription stays active independently, while retaining the parent reference for traceability.
+                    enum:
+                    - Deactivate
+                    - Orphan
+                    type: string
+                required:
+                - onParentDeactivate
+                type: object
+              pricing:
+                description: Pricing specifies how the price for this offering is
+                  calculated
+                properties:
+                  resourcePricing:
+                    description: |-
+                      ResourcePricing defines per-meter pricing adjustments applied to raw usage.
+                      Each meter can optionally define:
+                      - includedUsage: an amount of usage included for free per subscription (same unit as the meter)
+                      - margins: either an absolute add-on (in micro-currency) or a multiplicative factor (in milli-units)
+                    items:
+                      description: Meter defines pricing adjustments for a specific
+                        meter
+                      properties:
+                        margins:
+                          description: |-
+                            Margins adjusts the price derived from raw usage for this meter.
+                            You can specify either:
+                            - absoluteMicros: an additive margin in micro-currency units (10^-6 of the currency), or
+                            - factorMilli: a multiplicative factor in milli-units (1000 = 1.000x, 1020 = 1.020x).
+                          properties:
+                            absoluteMicros:
+                              description: |-
+                                AbsoluteMicros is an additive margin in micro-currency units (10^-6 of the currency)
+                                1,000,000 micros = 1.00 currency unit
+                                Example: 0.02 cents = 0.0002 currency units = 200 micros
+                              format: int64
+                              type: integer
+                            factorMilli:
+                              description: |-
+                                FactorMilli is a multiplicative factor in milli-units
+                                1000 = 1.000x, 1020 = 1.020x (adds 2%), 980 = 0.980x (discount 2%)
+                              format: int64
+                              type: integer
+                          type: object
+                          x-kubernetes-validations:
+                          - message: absoluteMicros and factorMilli are mutually exclusive
+                              — set only one
+                            rule: '!(has(self.absoluteMicros) && has(self.factorMilli))'
+                          - message: absoluteMicros must be >= 0
+                            rule: '!has(self.absoluteMicros) || self.absoluteMicros
+                              >= 0'
+                          - message: factorMilli must be >= 0
+                            rule: '!has(self.factorMilli) || self.factorMilli >= 0'
+                        name:
+                          description: Name is the name of the meter along with unit
+                            (e.g., "cpuHour", "ramGbHour").
+                          enum:
+                          - subscription
+                          - cpuHour
+                          - gpuHour
+                          - ramGbHour
+                          - pvGbHour
+                          - networkGb
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    type: array
+                  subscriptionFee:
+                    description: |-
+                      SubscriptionFee defines the recurring fee charged for the subscription being active,
+                      independent of resource usage
+                    properties:
+                      minPeriods:
+                        description: |-
+                          MinPeriods is the minimum number of full tick periods before deletion is allowed.
+                          The collection job keeps the subscription finalizer until at least minPeriods ticks
+                          have elapsed since activation. The subscription continues accruing charges normally
+                          until the finalizer is removed.
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      period:
+                        description: |-
+                          Period is the tick interval. It must be greater than zero, and its form
+                          depends on tickAlignment:
+                            - ActivatedAt: a Go duration string (e.g., "30m", "1h", "24h").
+                            - HourBoundary: hours, bare or "h"-suffixed (e.g., "1", "2h"), max 999999.
+                            - DayBoundary: days, bare or "d"-suffixed (e.g., "1", "7d"), max 99999.
+                            - MonthBoundary: months, bare or "mo"-suffixed (e.g., "1", "3mo"), max 999.
+                          The unit suffix is optional, but a suffix belonging to a different
+                          alignment is rejected. status.resolvedPricing republishes this value in
+                          canonical suffixed form.
+                        maxLength: 8
+                        type: string
+                      priceMicros:
+                        description: PriceMicros is the price per tick, in micro-currency
+                          units
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      tickAlignment:
+                        description: |-
+                          TickAlignment defines where tick boundaries occur.
+                          ActivatedAt: ticks start at status.activatedAt (tick boundaries are: activatedAt + N*period).
+                          Best for per-subscription billing cycles (common for add-ons).
+                          HourBoundary / DayBoundary / MonthBoundary: ticks align to wall-clock boundaries.
+                          Best for synchronized billing windows across subscriptions (common for reporting).
+                          For boundary-aligned modes, the first tick after activation covers a partial period
+                          and is prorated: charge = priceMicros * actualDuration / periodDuration.
+                          For MonthBoundary, the period duration denominator is a fixed 365.25/12 days (30.4375 days).
+                        enum:
+                        - ActivatedAt
+                        - HourBoundary
+                        - DayBoundary
+                        - MonthBoundary
+                        type: string
+                    required:
+                    - period
+                    - priceMicros
+                    - tickAlignment
+                    type: object
+                    x-kubernetes-validations:
+                    - message: 'period must be a positive count with an optional matching
+                        unit: a Go duration such as ''30m'' or ''1h'' for ActivatedAt,
+                        ''2'' or ''2h'' for HourBoundary (max 999999), ''7'' or ''7d''
+                        for DayBoundary (max 99999), ''3'' or ''3mo'' for MonthBoundary
+                        (max 999)'
+                      rule: 'self.tickAlignment == ''ActivatedAt'' ? self.period.matches(''^[1-9][0-9]{0,5}[hms]$'')
+                        : self.tickAlignment == ''HourBoundary'' ? self.period.matches(''^[1-9][0-9]{0,5}h?$'')
+                        : self.tickAlignment == ''DayBoundary'' ? self.period.matches(''^[1-9][0-9]{0,4}d?$'')
+                        : self.period.matches(''^[1-9][0-9]{0,2}(mo)?$'')'
+                type: object
+            required:
+            - pricing
+            type: object
+            x-kubernetes-validations:
+            - message: offering spec is immutable
+              rule: self == oldSelf
+          status:
+            description: OfferingStatus defines the observed state of Offering.
+            properties:
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the Offering's state
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              ready:
+                description: Ready indicates whether the offering is ready to be subscribed
+                  to (i.e., all required offerings are present and no circular dependencies
+                  detected)
+                type: string
+              resolvedPricing:
+                description: ResolvedPricing contains the effective pricing derived
+                  from the offering spec
+                properties:
+                  meters:
+                    description: |-
+                      Meters contains per-meter resolved unit prices after margins are applied.
+                      Empty when no resource pricing is configured.
+                    items:
+                      description: ResolvedMeter contains the effective per-unit price
+                        for a specific meter
+                      properties:
+                        includedUsage:
+                          description: IncludedUsage is the free usage included per
+                            subscription for this meter
+                          properties:
+                            unit:
+                              description: Unit is the unit of measurement (e.g.,
+                                "GbHour", "CoreHour")
+                              type: string
+                            value:
+                              description: Value is the amount of free usage included
+                                per subscription
+                              format: int64
+                              type: integer
+                          required:
+                          - unit
+                          - value
+                          type: object
+                        name:
+                          description: Name is the meter name (e.g., "cpuHour", "ramGbHour")
+                          enum:
+                          - subscription
+                          - cpuHour
+                          - gpuHour
+                          - ramGbHour
+                          - pvGbHour
+                          - networkGb
+                          type: string
+                        unitPriceMicros:
+                          description: UnitPriceMicros is the effective per-unit price
+                            in micro-currency units (10^-6)
+                          format: int64
+                          type: integer
+                      required:
+                      - name
+                      - unitPriceMicros
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  resolvedAt:
+                    description: ResolvedAt is the timestamp when pricing was last
+                      resolved
+                    format: date-time
+                    type: string
+                  subscriptionFee:
+                    description: SubscriptionFee contains the resolved subscription
+                      fee, if configured
+                    properties:
+                      minPeriods:
+                        description: |-
+                          MinPeriods is the minimum number of full tick periods before deletion is allowed.
+                          The collection job keeps the subscription finalizer until at least minPeriods ticks
+                          have elapsed since activation. The subscription continues accruing charges normally
+                          until the finalizer is removed.
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      period:
+                        description: |-
+                          Period is the tick interval. It must be greater than zero, and its form
+                          depends on tickAlignment:
+                            - ActivatedAt: a Go duration string (e.g., "30m", "1h", "24h").
+                            - HourBoundary: hours, bare or "h"-suffixed (e.g., "1", "2h"), max 999999.
+                            - DayBoundary: days, bare or "d"-suffixed (e.g., "1", "7d"), max 99999.
+                            - MonthBoundary: months, bare or "mo"-suffixed (e.g., "1", "3mo"), max 999.
+                          The unit suffix is optional, but a suffix belonging to a different
+                          alignment is rejected. status.resolvedPricing republishes this value in
+                          canonical suffixed form.
+                        maxLength: 8
+                        type: string
+                      priceMicros:
+                        description: PriceMicros is the price per tick, in micro-currency
+                          units
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      tickAlignment:
+                        description: |-
+                          TickAlignment defines where tick boundaries occur.
+                          ActivatedAt: ticks start at status.activatedAt (tick boundaries are: activatedAt + N*period).
+                          Best for per-subscription billing cycles (common for add-ons).
+                          HourBoundary / DayBoundary / MonthBoundary: ticks align to wall-clock boundaries.
+                          Best for synchronized billing windows across subscriptions (common for reporting).
+                          For boundary-aligned modes, the first tick after activation covers a partial period
+                          and is prorated: charge = priceMicros * actualDuration / periodDuration.
+                          For MonthBoundary, the period duration denominator is a fixed 365.25/12 days (30.4375 days).
+                        enum:
+                        - ActivatedAt
+                        - HourBoundary
+                        - DayBoundary
+                        - MonthBoundary
+                        type: string
+                    required:
+                    - period
+                    - priceMicros
+                    - tickAlignment
+                    type: object
+                    x-kubernetes-validations:
+                    - message: 'period must be a positive count with an optional matching
+                        unit: a Go duration such as ''30m'' or ''1h'' for ActivatedAt,
+                        ''2'' or ''2h'' for HourBoundary (max 999999), ''7'' or ''7d''
+                        for DayBoundary (max 99999), ''3'' or ''3mo'' for MonthBoundary
+                        (max 999)'
+                      rule: 'self.tickAlignment == ''ActivatedAt'' ? self.period.matches(''^[1-9][0-9]{0,5}[hms]$'')
+                        : self.tickAlignment == ''HourBoundary'' ? self.period.matches(''^[1-9][0-9]{0,5}h?$'')
+                        : self.tickAlignment == ''DayBoundary'' ? self.period.matches(''^[1-9][0-9]{0,4}d?$'')
+                        : self.period.matches(''^[1-9][0-9]{0,2}(mo)?$'')'
+                required:
+                - meters
+                - resolvedAt
+                type: object
+            type: object
+        type: object
+    selectableFields:
+    - jsonPath: .status.ready
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

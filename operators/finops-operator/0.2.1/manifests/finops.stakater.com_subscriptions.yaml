@@ -1,0 +1,420 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  creationTimestamp: null
+  name: subscriptions.finops.stakater.com
+spec:
+  group: finops.stakater.com
+  names:
+    kind: Subscription
+    listKind: SubscriptionList
+    plural: subscriptions
+    singular: subscription
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.ready
+      name: Ready
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Subscription is the Schema for the subscriptions API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              SubscriptionSpec defines the desired state of Subscription.
+              A Subscription creates a binding to an Offering, starting the clock and instantiating the offering.
+              Effectively it starts consuming the cost-driving entity from a billing perspective.
+
+              offeringRef and parent are immutable: both determine what the subscription is
+              billed for and which subscriptions provide its compatibility coverage, and a
+              subscription's activation is a billing epoch that cannot be re-pointed.
+            properties:
+              lifecycle:
+                description: |-
+                  Lifecycle allows overriding lifecycle behavior if the Offering permits it.
+                  When a parent is set, parent deactivation cascades unless onParentDeactivate=Orphan.
+                  Note: onParentDeactivate=Orphan only governs the parent lifecycle link. It does not
+                  exempt the subscription from its offering's compatibility requirements: if the deactivating
+                  parent was the only active provider of a required offering, the subscription is still
+                  deactivated for the coverage gap.
+                properties:
+                  onParentDeactivate:
+                    default: Deactivate
+                    description: |-
+                      OnParentDeactivate controls what happens when the parent subscription deactivates:
+                      - Deactivate: this subscription also deactivates.
+                      - Orphan: this subscription stays active independently, while retaining the parent reference for traceability.
+                      Orphan only detaches the parent lifecycle link; compatibility requirements are still enforced.
+                      An orphan whose required offering was covered only by the now-deactivated parent (and by no
+                      other active member of its family) is still deactivated, because keeping it active would violate the requirement.
+                    enum:
+                    - Deactivate
+                    - Orphan
+                    type: string
+                  targetRef:
+                    description: |-
+                      Deprecated: TargetRef is ignored and has no effect on the subscription lifecycle.
+                      It is kept only so existing manifests that set it stay valid, and will be removed in a future API version.
+                    properties:
+                      apiVersion:
+                        description: APIVersion is the API version of the target resource.
+                        type: string
+                      kind:
+                        description: Kind is the kind of the target resource.
+                        type: string
+                      name:
+                        description: Name is the name of the target resource.
+                        type: string
+                      namespace:
+                        description: Namespace is the namespace of the target resource.
+                        type: string
+                    type: object
+                type: object
+              offeringRef:
+                description: OfferingRef is the reference to the Offering which is
+                  being subscribed to.
+                properties:
+                  name:
+                    type: string
+                  namespace:
+                    description: |-
+                      Namespace of the referenced object. Must be set explicitly — references are
+                      never resolved against the referrer's namespace, so the same reference always
+                      means the same object no matter where it is authored. MinLength guards against
+                      an empty string, which +required alone would accept.
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                - namespace
+                type: object
+              parent:
+                description: |-
+                  Parent is an optional reference to a parent subscription for traceability.
+                  For example, a storage subscription attached to a VM would reference the VM subscription.
+                properties:
+                  subscriptionRef:
+                    description: SubscriptionRef is a reference to the parent subscription.
+                    properties:
+                      name:
+                        type: string
+                      namespace:
+                        description: |-
+                          Namespace of the referenced object. Must be set explicitly — references are
+                          never resolved against the referrer's namespace, so the same reference always
+                          means the same object no matter where it is authored. MinLength guards against
+                          an empty string, which +required alone would accept.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    - namespace
+                    type: object
+                required:
+                - subscriptionRef
+                type: object
+              usageSources:
+                description: UsageSources defines from where the data for the resource
+                  usage of this subscription comes.
+                items:
+                  properties:
+                    declared:
+                      description: |-
+                        Declared states the usage for one meter instead of measuring it.
+                        Declarable meters are cpuHour, gpuHour, ramGbHour and pvGbHour. The set of declared meters
+                        cannot change after creation, only value can. A declared meter replaces measured usage for that meter.
+                      properties:
+                        meter:
+                          description: 'Meter is the declared meter: cpuHour, gpuHour,
+                            ramGbHour or pvGbHour.'
+                          enum:
+                          - cpuHour
+                          - gpuHour
+                          - ramGbHour
+                          - pvGbHour
+                          type: string
+                        value:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          description: |-
+                            Value is the level held while the subscription is active, in the meter's unit (cores, GPUs, GiB),
+                            from 0 to 1e9 at milli precision: 80, "0.5", "500m", "1k". A decimal must be quoted or written in
+                            milli form, an unquoted 0.5 is not accepted. Binary suffixes (80Gi) are rejected by the validating
+                            webhook, since the value is already in GiB.
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                      required:
+                      - meter
+                      - value
+                      type: object
+                    labelSelector:
+                      description: LabelSelector matches resources by their labels,
+                        using standard Kubernetes selector semantics.
+                      properties:
+                        matchExpressions:
+                          description: matchExpressions is a list of label selector
+                            requirements. The requirements are ANDed.
+                          items:
+                            description: |-
+                              A label selector requirement is a selector that contains values, a key, and an operator that
+                              relates the key and values.
+                            properties:
+                              key:
+                                description: key is the label key that the selector
+                                  applies to.
+                                type: string
+                              operator:
+                                description: |-
+                                  operator represents a key's relationship to a set of values.
+                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                type: string
+                              values:
+                                description: |-
+                                  values is an array of string values. If the operator is In or NotIn,
+                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                  the values array must be empty. This array is replaced during a strategic
+                                  merge patch.
+                                items:
+                                  type: string
+                                type: array
+                                x-kubernetes-list-type: atomic
+                            required:
+                            - key
+                            - operator
+                            type: object
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        matchLabels:
+                          additionalProperties:
+                            type: string
+                          description: |-
+                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                          type: object
+                      type: object
+                      x-kubernetes-map-type: atomic
+                    name:
+                      description: Name is the name of the specific resource instance.
+                      type: string
+                    namespace:
+                      description: Namespace is the namespace of the resource.
+                      type: string
+                    resourceType:
+                      description: ResourceType is the type of resource to track (e.g.,
+                        Deployment, StatefulSet, Pod).
+                      enum:
+                      - Deployment
+                      - StatefulSet
+                      - Pod
+                      - DaemonSet
+                      - Job
+                      - CronJob
+                      - ReplicaSet
+                      type: string
+                  type: object
+                  x-kubernetes-validations:
+                  - message: set declared alone, or without declared at least one
+                      of resourceType, name, namespace, or labelSelector must be set
+                    rule: has(self.declared) != (has(self.resourceType) || has(self.name)
+                      || has(self.__namespace__) || has(self.labelSelector))
+                type: array
+            required:
+            - offeringRef
+            type: object
+            x-kubernetes-validations:
+            - message: offeringRef is immutable; create a new Subscription instead
+              rule: self.offeringRef == oldSelf.offeringRef
+            - message: parent is immutable; create a new Subscription instead
+              rule: has(self.parent) == has(oldSelf.parent) && (!has(self.parent)
+                || self.parent == oldSelf.parent)
+          status:
+            description: |-
+              SubscriptionStatus defines the observed state of Subscription.
+              Non-active subscriptions are ignored by scrape jobs.
+              A subscription becomes active once its offering is ready and, if parent.SubscriptionRef
+              is set, the parent is active. With no parent it activates after spec validation.
+              In every case, if the bound offering declares required offerings, activation also requires those to be
+              covered by an active subscription elsewhere in the family (see Offering.compatibility).
+            properties:
+              activatedAt:
+                description: ActivatedAt is the time when the subscription became
+                  active.
+                format: date-time
+                type: string
+              compatibilityRoot:
+                description: |-
+                  CompatibilityRoot is the metadata.uid of this subscription's root ancestor,
+                  resolved once by the controller. It identifies the connected family used
+                  for compatibility coverage.
+                type: string
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the Subscription's state.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              costs:
+                description: "Costs contains rolling cost summaries for the current
+                  hour, day, and month.\nWhen populated, contains exactly 3 entries
+                  — one per granularity.\t// +optional"
+                items:
+                  properties:
+                    breakdown:
+                      description: Breakdown contains the cost breakdown by component.
+                      items:
+                        properties:
+                          current:
+                            description: Current is the current accumulated value
+                              in micro-currency units.
+                            format: int64
+                            type: integer
+                          name:
+                            description: Name is the name of the cost metric (e.g.,
+                              "cpuHour", "pvGbHour").
+                            enum:
+                            - subscription
+                            - cpuHour
+                            - gpuHour
+                            - ramGbHour
+                            - pvGbHour
+                            - networkGb
+                            type: string
+                          projected:
+                            description: Projected is the projected value in micro-currency
+                              units.
+                            format: int64
+                            type: integer
+                        required:
+                        - name
+                        type: object
+                      type: array
+                    current:
+                      description: Current is the current accumulated spend for the
+                        period in micro-currency units.
+                      format: int64
+                      type: integer
+                    endExclusive:
+                      description: EndExclusive is the end time of the bucket (exclusive).
+                      format: date-time
+                      type: string
+                    granularity:
+                      description: Granularity is the time granularity of this bucket
+                        (e.g., hour, day, month).
+                      enum:
+                      - hour
+                      - day
+                      - month
+                      type: string
+                    projected:
+                      description: Projected is the projected spend for the full period
+                        cycle in micro-currency units.
+                      format: int64
+                      type: integer
+                    start:
+                      description: Start is the start time of the bucket (inclusive).
+                      format: date-time
+                      type: string
+                  required:
+                  - granularity
+                  type: object
+                type: array
+              deactivatedAt:
+                description: DeactivatedAt is the time when the subscription was deactivated.
+                format: date-time
+                type: string
+              ready:
+                description: Ready indicates whether the subscription is active and
+                  ready.
+                type: string
+            required:
+            - ready
+            type: object
+        type: object
+    selectableFields:
+    - jsonPath: .status.ready
+    - jsonPath: .status.compatibilityRoot
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

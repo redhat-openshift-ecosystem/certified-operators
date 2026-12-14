@@ -1,0 +1,200 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  creationTimestamp: null
+  name: pricebooks.finops.stakater.com
+spec:
+  group: finops.stakater.com
+  names:
+    kind: PriceBook
+    listKind: PriceBookList
+    plural: pricebooks
+    singular: pricebook
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.active
+      name: Active
+      type: boolean
+    - jsonPath: .status.ready
+      name: Ready
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: PriceBook is the Schema for the pricebooks API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: PriceBookSpec defines the desired state of PriceBook
+            properties:
+              currency:
+                description: The base currency for financial reporting and calculations
+                  (e.g., EUR, USD).
+                pattern: ^[A-Z]{3}$
+                type: string
+              rates:
+                description: Rates used for valuation in 'currency' mode. Defines
+                  cost per unit of resource. Required if valuationMode is 'currency'.
+                properties:
+                  cpuHour:
+                    description: Cost per vCPU-hour (e.g., 0.031).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  gpuHour:
+                    description: Cost per GPU-hour (e.g., 1.8).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  networkGiB:
+                    description: Cost per GiB of network data transferred (e.g., 0.09).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  pvGbHour:
+                    description: Cost per GB-hour of Persistent Volume (e.g., 0.00012).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  ramGbHour:
+                    description: Cost per GB-hour of RAM (e.g., 0.004).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  spotCPUHour:
+                    description: Cost per vCPU-hour (e.g., 0.031).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                  spotRAMGbHour:
+                    description: Cost per GB-hour of spotRAM (e.g., 0.004).
+                    pattern: ^([0-9]+(\.[0-9]+)?)?$
+                    type: string
+                type: object
+              valuationMode:
+                description: |-
+                  The mode of valuation. Only 'currency' (direct monetary rates) is accepted.
+                  'percent' was removed; books already stored with it are ignored for pricing.
+                enum:
+                - currency
+                type: string
+            required:
+            - currency
+            - valuationMode
+            type: object
+            x-kubernetes-validations:
+            - message: rates is required when valuationMode is currency
+              rule: self.valuationMode != 'currency' || has(self.rates)
+          status:
+            description: PriceBookStatus defines the observed state of PriceBook
+            properties:
+              active:
+                description: |-
+                  Active indicates whether this PriceBook instance is currently designated as the active one
+                  used for pricing calculations. This field is managed by the operator.
+                type: boolean
+              activePricing:
+                additionalProperties:
+                  type: string
+                description: |-
+                  ActivePricing mirrors the OpenCost custom-pricing document (default.json)
+                  this PriceBook has applied to OpenCost. Populated only on the active, ready
+                  PriceBook (the one driving OpenCost); nil on every other PriceBook.
+                  Managed by the operator.
+                type: object
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the PriceBook's state.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: ObservedGeneration reflects the generation of the most
+                  recently observed spec.
+                format: int64
+                type: integer
+              ready:
+                description: |-
+                  Ready indicates whether this PriceBook's rates are valid and it is usable
+                  for pricing resolution. Managed by the operator.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

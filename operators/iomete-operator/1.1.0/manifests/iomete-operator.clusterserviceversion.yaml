@@ -1,0 +1,646 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: ClusterServiceVersion
+metadata:
+  annotations:
+    alm-examples: |-
+      [
+        {
+          "apiVersion": "charts.iomete.com/v1",
+          "kind": "IometeDataPlaneEnterprise",
+          "metadata": {
+            "name": "iomete"
+          },
+          "spec": {
+            "adminUser": {
+              "email": "\u003cadmin-email\u003e",
+              "firstName": "Admin",
+              "lastName": "User",
+              "temporaryPassword": "\u003ctemporary-password\u003e",
+              "username": "admin"
+            },
+            "database": {
+              "adminCredentials": {
+                "passwordSecret": {
+                  "key": "password",
+                  "name": "iomete-db-admin-credentials"
+                },
+                "user": "\u003cdatabase-admin-user\u003e"
+              },
+              "host": "\u003cpostgresql-host\u003e",
+              "passwordSecret": {
+                "key": "password",
+                "name": "iomete-db-credentials"
+              },
+              "port": "5432",
+              "prefix": "iomete_",
+              "ssl": {
+                "enabled": false
+              },
+              "type": "postgresql",
+              "user": "\u003cdatabase-user\u003e"
+            },
+            "docker": {
+              "imagePullSecrets": [
+                {
+                  "name": "iomete-pull-secret"
+                }
+              ],
+              "repo": "iometerelease.azurecr.io/iomete"
+            },
+            "name": "iomete-data-plane",
+            "storage": {
+              "bucketName": "\u003cbucket\u003e",
+              "s3CompatibleSettings": {
+                "accessKey": "\u003cstorage-access-key\u003e",
+                "endpoint": "\u003cs3-endpoint-url\u003e",
+                "secretKeySecret": {
+                  "key": "secret-key",
+                  "name": "iomete-s3-credentials"
+                }
+              },
+              "type": "s3_compatible"
+            }
+          }
+        }
+      ]
+    capabilities: Basic Install
+    categories: Big Data, AI/Machine Learning, Database
+    charts.iomete.com/chart-version: 4.1.0
+    containerImage: iomete.azurecr.io/iomete/iomete-operator@sha256:18e8a7b6c4139b0a17fe2866c7788f5a5e8a26407857f6dffbf957ad3e0fd572
+    createdAt: "2026-12-11T14:31:42Z"
+    description: Installs and manages the IOMETE data lakehouse platform on Kubernetes and OpenShift.
+    features.operators.openshift.io/disconnected: "false"
+    features.operators.openshift.io/fips-compliant: "false"
+    features.operators.openshift.io/proxy-aware: "false"
+    features.operators.openshift.io/tls-profiles: "false"
+    features.operators.openshift.io/token-auth-aws: "false"
+    features.operators.openshift.io/token-auth-azure: "false"
+    features.operators.openshift.io/token-auth-gcp: "false"
+    operators.openshift.io/valid-subscription: '["IOMETE License"]'
+    operators.operatorframework.io/builder: operator-sdk-v1.42.3
+    operators.operatorframework.io/project_layout: helm.sdk.operatorframework.io/v1
+    support: IOMETE
+  labels:
+    operatorframework.io/arch.amd64: supported
+    operatorframework.io/arch.arm64: supported
+    operatorframework.io/os.linux: supported
+  name: iomete-operator.v1.1.0
+  namespace: placeholder
+spec:
+  apiservicedefinitions: {}
+  customresourcedefinitions:
+    owned:
+      - description: An IOMETE data plane installation, deployed from the bundled IOMETE Data Plane Enterprise Helm chart.
+        displayName: IOMETE Data Plane
+        kind: IometeDataPlaneEnterprise
+        name: iometedataplaneenterprises.charts.iomete.com
+        version: v1
+  description: |
+    IOMETE is a self-hosted data lakehouse platform built on Apache Iceberg and Apache Spark. The IOMETE Operator
+    installs and manages the IOMETE data plane from a single IometeDataPlaneEnterprise custom resource, and keeps the
+    data plane matching that resource.
+
+    ### Before you install
+
+    - OpenShift 4.18 or later (Kubernetes 1.31 or later) and cluster-admin access.
+    - An IOMETE license, which includes a pull token for the IOMETE registry, `iometerelease.azurecr.io`. The operator
+      installs without it, but the data plane images need it, and their pods fail with `ErrImagePull` until the
+      cluster has it. Give it to the cluster in one of two ways:
+      - On OpenShift clusters whose nodes pull with the global pull secret, `pull-secret` in the `openshift-config`
+        namespace, add the registry and token to it. Not every hosted control plane cluster works this way.
+      - Create a docker-registry Secret named `iomete-pull-secret`, with username `customer-licensed` and the token as
+        password, in the data plane namespace and in every namespace under `spec.namespaces`. Then set
+        `spec.docker.imagePullSecrets` to `[{name: iomete-pull-secret}]`.
+    - A PostgreSQL database and object storage that the cluster can reach. The operator creates neither.
+    - Enough capacity for the IOMETE services, plus Spark jobs, lakehouses and notebooks. See the prerequisites page
+      for sizing.
+    - Install the operator for All namespaces. Create the data plane project and its Secrets before you create the
+      custom resource.
+
+    ### Versions and upgrades
+
+    Each operator release bundles one IOMETE Data Plane Enterprise Helm chart, version 4.1.0 in
+    this release. Upgrading the operator to a release with a newer chart upgrades every data plane it manages, so keep
+    update approval on Manual in production and read the release notes first.
+
+    ### Documentation
+
+    - Deploying IOMETE on Red Hat OpenShift: https://iomete.com/resources/deployment/openshift
+    - Prerequisites: https://iomete.com/resources/deployment/operator/prerequisites
+    - Air-gapped installation: https://iomete.com/resources/deployment/operator/air-gapped
+  displayName: IOMETE Operator
+  icon:
+    - base64data: PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgdmlld0JveD0iMCAwIDQwMCA0MDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMF8xMjAwM182MDUxNSkiPgo8cGF0aCBkPSJNNDAwIDBIMFY0MDBINDAwVjBaIiBmaWxsPSIjRDNGNTJDIi8+CjxwYXRoIGQ9Ik0zNDYuMjYyIDE4Ni42NjZMMjg0LjY3OCA4MEMyNzkuOTE0IDcxLjc1IDI3MS4xMSA2Ni42NjYgMjYxLjU4NCA2Ni42NjZIMTM4LjQxNkMxMjguODg4IDY2LjY2NiAxMjAuMDg2IDcxLjc0OCAxMTUuMzIyIDgwTDUzLjczOCAxODYuNjY2QzQ4Ljk3NCAxOTQuOTE2IDQ4Ljk3NCAyMDUuMDgyIDUzLjczOCAyMTMuMzMyTDExNS4zMjIgMzE5Ljk5OEMxMjAuMDg2IDMyOC4yNDggMTI4Ljg5IDMzMy4zMzIgMTM4LjQxNiAzMzMuMzMySDI2MS41ODRDMjcxLjExMiAzMzMuMzMyIDI3OS45MTQgMzI4LjI1IDI4NC42NzggMzE5Ljk5OEwzNDYuMjYyIDIxMy4zMzJDMzUxLjAyNiAyMDUuMDgyIDM1MS4wMjYgMTk0LjkxNiAzNDYuMjYyIDE4Ni42NjZaTTI2OC4yNDggMjY5LjIyNEMyNjguMjQ4IDI3NC44NTggMjY0LjQ2NCAyNzkuNzkgMjU5LjAyMiAyODEuMjQ4TDE0MC4xNDQgMzEzLjEwNEMxMzUuOTEgMzE0LjIzOCAxMzEuNzUyIDMxMS4wNDggMTMxLjc1MiAzMDYuNjY0VjEzMC43NzhDMTMxLjc1MiAxMjUuMTQ0IDEzNS41MzYgMTIwLjIxMiAxNDAuOTc4IDExOC43NTRMMjU5Ljg1NiA4Ni44OThDMjY0LjA5IDg1Ljc2NCAyNjguMjQ4IDg4Ljk1NCAyNjguMjQ4IDkzLjMzOFYyNjkuMjI0WiIgZmlsbD0iIzIwMjAyMCIvPgo8L2c+CjxkZWZzPgo8Y2xpcFBhdGggaWQ9ImNsaXAwXzEyMDAzXzYwNTE1Ij4KPHJlY3Qgd2lkdGg9IjQwMCIgaGVpZ2h0PSI0MDAiIGZpbGw9IndoaXRlIi8+CjwvY2xpcFBhdGg+CjwvZGVmcz4KPC9zdmc+Cg==
+      mediatype: image/svg+xml
+  install:
+    spec:
+      clusterPermissions:
+        - rules:
+            - apiGroups:
+                - ""
+              resources:
+                - pods
+                - services
+                - configmaps
+                - secrets
+                - events
+                - persistentvolumeclaims
+                - pods/log
+              verbs:
+                - '*'
+            - apiGroups:
+                - apps
+              resources:
+                - deployments
+                - replicasets
+                - statefulsets
+                - statefulsets/scale
+              verbs:
+                - '*'
+            - apiGroups:
+                - extensions
+                - networking.k8s.io
+              resources:
+                - ingresses
+              verbs:
+                - create
+                - get
+                - delete
+            - apiGroups:
+                - networking.istio.io
+              resources:
+                - virtualservices
+              verbs:
+                - '*'
+            - apiGroups:
+                - ""
+              resources:
+                - resourcequotas
+              verbs:
+                - create
+                - get
+                - list
+                - watch
+                - update
+                - delete
+            - apiGroups:
+                - sparkoperator.k8s.io
+              resources:
+                - '*'
+              verbs:
+                - '*'
+            - apiGroups:
+                - doris.selectdb.com
+              resources:
+                - dorisclusters
+                - dorisclusters/status
+                - dorisclusters/finalizers
+              verbs:
+                - '*'
+            - apiGroups:
+                - ""
+              resources:
+                - endpoints
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - ""
+              resources:
+                - serviceaccounts
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+            - apiGroups:
+                - apps
+              resources:
+                - statefulsets/status
+              verbs:
+                - get
+            - apiGroups:
+                - helm.toolkit.fluxcd.io
+              resources:
+                - '*'
+              verbs:
+                - '*'
+            - apiGroups:
+                - batch
+              resources:
+                - jobs
+              verbs:
+                - delete
+            - apiGroups:
+                - events.k8s.io
+              resources:
+                - events
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - scheduling.incubator.k8s.io
+                - scheduling.sigs.dev
+                - scheduling.volcano.sh
+              resources:
+                - podgroups
+              verbs:
+                - '*'
+            - apiGroups:
+                - coordination.k8s.io
+              resources:
+                - leases
+              verbs:
+                - create
+                - get
+                - list
+                - watch
+                - update
+                - patch
+            - apiGroups:
+                - autoscaling
+              resources:
+                - horizontalpodautoscalers
+              verbs:
+                - '*'
+            - apiGroups:
+                - ""
+              resources:
+                - secrets
+              verbs:
+                - get
+                - list
+                - create
+                - update
+            - apiGroups:
+                - ""
+              resources:
+                - configmaps
+              verbs:
+                - get
+                - create
+                - update
+            - apiGroups:
+                - apps
+              resources:
+                - statefulsets
+              verbs:
+                - get
+                - list
+                - watch
+                - delete
+            - apiGroups:
+                - ""
+              resources:
+                - pods
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+                - deletecollection
+            - apiGroups:
+                - ""
+              resources:
+                - configmaps
+              verbs:
+                - create
+            - apiGroups:
+                - ""
+              resources:
+                - persistentvolumeclaims
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+            - apiGroups:
+                - ""
+              resources:
+                - services
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - ""
+                - events.k8s.io
+              resources:
+                - events
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - ""
+              resources:
+                - namespaces
+              verbs:
+                - get
+            - apiGroups:
+                - ""
+              resources:
+                - events
+              verbs:
+                - create
+            - apiGroups:
+                - charts.iomete.com
+              resources:
+                - iometedataplaneenterprises
+                - iometedataplaneenterprises/status
+                - iometedataplaneenterprises/finalizers
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - ""
+              resources:
+                - configmaps
+                - persistentvolumeclaims
+                - persistentvolumes
+                - secrets
+                - serviceaccounts
+                - services
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - apps
+              resources:
+                - deployments
+                - statefulsets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - batch
+              resources:
+                - jobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - autoscaling
+              resources:
+                - horizontalpodautoscalers
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - networking.k8s.io
+              resources:
+                - networkpolicies
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - policy
+              resources:
+                - poddisruptionbudgets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - admissionregistration.k8s.io
+              resources:
+                - mutatingwebhookconfigurations
+                - validatingadmissionpolicies
+                - validatingadmissionpolicybindings
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - rbac.authorization.k8s.io
+              resources:
+                - rolebindings
+                - roles
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - sparkoperator.k8s.io
+              resources:
+                - sparkapplications
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - apiextensions.k8s.io
+              resources:
+                - customresourcedefinitions
+              verbs:
+                - create
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - authentication.k8s.io
+              resources:
+                - tokenreviews
+              verbs:
+                - create
+            - apiGroups:
+                - authorization.k8s.io
+              resources:
+                - subjectaccessreviews
+              verbs:
+                - create
+          serviceAccountName: iomete-operator-controller-manager
+      deployments:
+        - label:
+            app.kubernetes.io/managed-by: kustomize
+            app.kubernetes.io/name: iomete-operator
+            control-plane: controller-manager
+          name: iomete-operator-controller-manager
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: iomete-operator
+                control-plane: controller-manager
+            strategy: {}
+            template:
+              metadata:
+                annotations:
+                  kubectl.kubernetes.io/default-container: manager
+                labels:
+                  app.kubernetes.io/name: iomete-operator
+                  control-plane: controller-manager
+              spec:
+                containers:
+                  - args:
+                      - --metrics-require-rbac
+                      - --metrics-secure
+                      - --metrics-bind-address=:8443
+                      - --leader-elect
+                      - --leader-election-id=iomete-operator
+                      - --health-probe-bind-address=:8081
+                      - --max-concurrent-reconciles=2
+                    image: iomete.azurecr.io/iomete/iomete-operator@sha256:18e8a7b6c4139b0a17fe2866c7788f5a5e8a26407857f6dffbf957ad3e0fd572
+                    livenessProbe:
+                      httpGet:
+                        path: /healthz
+                        port: 8081
+                      initialDelaySeconds: 15
+                      periodSeconds: 20
+                    name: manager
+                    readinessProbe:
+                      httpGet:
+                        path: /readyz
+                        port: 8081
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
+                    resources:
+                      limits:
+                        cpu: "1"
+                        memory: 256Mi
+                      requests:
+                        cpu: 250m
+                        memory: 64Mi
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop:
+                          - ALL
+                securityContext:
+                  runAsNonRoot: true
+                  seccompProfile:
+                    type: RuntimeDefault
+                serviceAccountName: iomete-operator-controller-manager
+                terminationGracePeriodSeconds: 40
+      permissions:
+        - rules:
+            - apiGroups:
+                - ""
+              resources:
+                - configmaps
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+            - apiGroups:
+                - coordination.k8s.io
+              resources:
+                - leases
+              verbs:
+                - get
+                - list
+                - watch
+                - create
+                - update
+                - patch
+                - delete
+            - apiGroups:
+                - ""
+              resources:
+                - events
+              verbs:
+                - create
+                - patch
+          serviceAccountName: iomete-operator-controller-manager
+    strategy: deployment
+  installModes:
+    - supported: false
+      type: OwnNamespace
+    - supported: false
+      type: SingleNamespace
+    - supported: false
+      type: MultiNamespace
+    - supported: true
+      type: AllNamespaces
+  keywords:
+    - iomete
+    - lakehouse
+    - spark
+    - iceberg
+    - on-prem
+    - big data
+    - data lakehouse
+    - openshift
+  links:
+    - name: IOMETE Operator documentation
+      url: https://iomete.com/resources/deployment/operator
+    - name: Deploying IOMETE on Red Hat OpenShift
+      url: https://iomete.com/resources/deployment/openshift
+    - name: Release notes
+      url: https://iomete.com/resources/deployment/on-prem/release-notes
+    - name: IOMETE Support
+      url: https://iomete.com/resources/getting-started/support
+    - name: IOMETE
+      url: https://iomete.com
+  maintainers:
+    - email: support@iomete.com
+      name: IOMETE
+  maturity: stable
+  minKubeVersion: 1.31.0
+  provider:
+    name: IOMETE
+    url: https://iomete.com
+  relatedImages:
+    - image: iomete.azurecr.io/iomete/iomete-operator@sha256:18e8a7b6c4139b0a17fe2866c7788f5a5e8a26407857f6dffbf957ad3e0fd572
+      name: manager
+  version: 1.1.0

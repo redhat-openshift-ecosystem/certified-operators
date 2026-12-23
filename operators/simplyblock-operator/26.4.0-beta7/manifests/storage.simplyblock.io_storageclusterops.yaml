@@ -1,0 +1,428 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  creationTimestamp: null
+  name: storageclusterops.storage.simplyblock.io
+spec:
+  group: storage.simplyblock.io
+  names:
+    kind: StorageClusterOps
+    listKind: StorageClusterOpsList
+    plural: storageclusterops
+    shortNames:
+    - scops
+    singular: storageclusterops
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.clusterRef
+      name: Cluster
+      type: string
+    - jsonPath: .spec.action
+      name: Action
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.step.state
+      name: Step
+      type: string
+    - jsonPath: .status.message
+      name: Message
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha2
+    schema:
+      openAPIV3Schema:
+        description: |-
+          StorageClusterOps is a single operation performed against one StorageCluster.
+          It runs to a terminal phase and stays afterward as the audit record of what
+          was done, to which cluster, with which parameters, and how it ended. Only one
+          operation acts on a cluster at a time; a second is admitted, waits at
+          Pending, and runs when the lock frees.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: StorageClusterOpsSpec is one operation to perform against
+              one StorageCluster.
+            properties:
+              abort:
+                description: |-
+                  Abort asks a running operation to stop at its next step and unwind.
+                  Whether an abort is expressible from the current step is declared by that
+                  action's graph rather than checked here.
+                  Setting it is final: an unwind withdrawn midway would resume the forward
+                  steps against a partly undone operation, so it cannot be withdrawn.
+                type: boolean
+              action:
+                description: Action is the operation to perform.
+                enum:
+                - Activate
+                - Expand
+                - Shutdown
+                - Start
+                - Restart
+                - RollingRestart
+                - CancelTask
+                - GrowDevices
+                - SwitchWriteProtection
+                type: string
+                x-kubernetes-validations:
+                - message: field is immutable
+                  rule: self == oldSelf
+              cancelTask:
+                description: CancelTask parameterizes action CancelTask and is ignored
+                  by the others.
+                properties:
+                  taskID:
+                    description: |-
+                      TaskID names the entry of StorageCluster.status.tasks to cancel, by the
+                      control plane's identifier for it rather than by its position in the
+                      list.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: field is immutable
+                      rule: self == oldSelf
+                required:
+                - taskID
+                type: object
+              clusterRef:
+                description: |-
+                  ClusterRef names the StorageCluster this operation acts on. The operation
+                  never owns its target, because deleting the record of an operation must
+                  not delete the cluster it operated on.
+
+                  Bounded at what a StorageCluster name may be, since a longer value names
+                  nothing that can exist.
+                maxLength: 63
+                type: string
+                x-kubernetes-validations:
+                - message: field is immutable
+                  rule: self == oldSelf
+              rollingRestart:
+                description: |-
+                  RollingRestart parameterizes action RollingRestart and is ignored by the
+                  others.
+                properties:
+                  refreshSNodeAPI:
+                    description: |-
+                      RefreshSNodeAPI restarts each node's storage-node DaemonSet pod between
+                      its shutdown and its restart, so the latest image is running when the
+                      node returns.
+                    type: boolean
+                  selection:
+                    default: All
+                    description: |-
+                      Selection decides which nodes the walk restarts. All restarts every node
+                      that is not leaving the cluster. OutOfDate restarts only the nodes whose
+                      running images differ from their desired images, so a rerun continues
+                      where a stopped walk ended. Every restart carries the node's desired
+                      images whatever the selection.
+                    enum:
+                    - All
+                    - OutOfDate
+                    type: string
+                type: object
+            required:
+            - action
+            - clusterRef
+            type: object
+            x-kubernetes-validations:
+            - message: 'spec.rollingRestart is immutable: each node''s step re-reads
+                it, so a change mid-walk restarts the remaining nodes under other
+                parameters than the first'
+              rule: has(self.rollingRestart) == has(oldSelf.rollingRestart) && (!has(self.rollingRestart)
+                || self.rollingRestart == oldSelf.rollingRestart)
+            - message: 'spec.cancelTask is immutable: Awaiting reads the task it cancels
+                on every pass, so removing or replacing the block mid-operation waits
+                on no task or on another'
+              rule: has(self.cancelTask) == has(oldSelf.cancelTask) && (!has(self.cancelTask)
+                || self.cancelTask == oldSelf.cancelTask)
+            - message: 'spec.abort cannot be withdrawn: the operation may already
+                be unwinding, and resuming it would run the forward steps against
+                a partly undone operation'
+              rule: '!has(oldSelf.abort) || !oldSelf.abort || (has(self.abort) &&
+                self.abort)'
+          status:
+            description: StorageClusterOpsStatus is the observed state of one cluster
+              operation.
+            properties:
+              completedAt:
+                description: CompletedAt is when it reached a terminal phase.
+                format: date-time
+                type: string
+              deviceGrowth:
+                description: DeviceGrowth is what a GrowDevices did, set only for
+                  that action.
+                properties:
+                  devices:
+                    description: |-
+                      Devices lists every data device with its new size and the part of its
+                      block device that stays unused.
+                    items:
+                      description: DeviceGrowthStatus is one data device after a GrowDevices.
+                      properties:
+                        deviceID:
+                          description: DeviceID is the control-plane ID of the device.
+                          type: string
+                        size:
+                          description: Size is the device's size in bytes after the
+                            growth.
+                          format: int64
+                          type: integer
+                        unusedBytes:
+                          description: |-
+                            UnusedBytes is the part of the device's block device beyond Size: grown
+                            on the storage array by more than the cluster-wide factor.
+                          format: int64
+                          type: integer
+                      required:
+                      - deviceID
+                      - size
+                      type: object
+                    type: array
+                  errors:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      Errors maps the control-plane ID of each device that stopped the growth
+                      to the reason.
+                    type: object
+                  factor:
+                    description: |-
+                      Factor is the growth factor applied to every data device, as a decimal
+                      string ("1.5"), or "1" when nothing grew.
+                    type: string
+                  grown:
+                    description: |-
+                      Grown reports whether the devices grew. Nothing grows unless every data
+                      device can grow by the same factor; Reason says why not.
+                    type: boolean
+                  reason:
+                    description: Reason says why nothing grew.
+                    type: string
+                  shrunk:
+                    description: |-
+                      Shrunk lists the control-plane IDs of the devices whose block device is
+                      smaller than the device. Shrinking is not supported; restore the LUN.
+                    items:
+                      type: string
+                    type: array
+                  unusedBytes:
+                    description: UnusedBytes is the sum of the devices' unused capacity.
+                    format: int64
+                    type: integer
+                required:
+                - factor
+                - grown
+                type: object
+              message:
+                description: |-
+                  Message is the reason the phase is what it is: one sentence, replaced as
+                  the operation moves, and never a log.
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the generation the rest of this status was computed
+                  from, so a stale status can be told from a current one.
+                format: int64
+                type: integer
+              phase:
+                description: Phase is the operation's own progress.
+                enum:
+                - Pending
+                - Running
+                - Succeeded
+                - Failed
+                - Aborted
+                type: string
+              rollingRestart:
+                description: |-
+                  RollingRestart is the walk's position, set only for action
+                  RollingRestart.
+                properties:
+                  batchSize:
+                    description: |-
+                      BatchSize is how many nodes, starting at NodeIndex, are being restarted
+                      together. It is more than one only when the cluster is in failure-domain
+                      mode and its failure domains, less status.maxFaultTolerance of the
+                      StorageCluster, are at least as many as a stripe has chunks, where
+                      a whole failure domain may be down at once: the batch is then the nodes
+                      of one failure domain, which Nodes lists next to each other. Advancing
+                      the walk moves NodeIndex past the batch and writes the next one's size
+                      in the same write. Zero is an object written before the field existed
+                      and reads as one.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  calls:
+                    description: |-
+                      Calls are the control-plane calls made for the batch's nodes in the
+                      current step, each trusted to be in flight until its lease runs out. A
+                      batch makes one call per node in a step, so status.step.claim, which
+                      holds one claim for the step, cannot say which of them were made.
+                    items:
+                      description: |-
+                        RollingRestartCall records that a step's control-plane call was made for one
+                        node of the batch, and until when that call is trusted to still be in flight.
+                      properties:
+                        leaseUntil:
+                          description: |-
+                            LeaseUntil is when the call may be made again, which happens only when
+                            the node did not move in the meantime.
+                          format: date-time
+                          type: string
+                        node:
+                          description: Node is the UUID of the storage node the call
+                            was made for.
+                          type: string
+                        step:
+                          description: |-
+                            Step is the step the call belongs to. An entry of an earlier step is
+                            spent and is replaced by the next call for its node.
+                          enum:
+                          - Requesting
+                          - Awaiting
+                          - ShuttingDown
+                          - Starting
+                          - CheckingPeers
+                          - ShuttingDownNode
+                          - RefreshingPod
+                          - AwaitingPod
+                          - RestartingNode
+                          - Rebalancing
+                          - Switching
+                          - Completed
+                          type: string
+                      required:
+                      - leaseUntil
+                      - node
+                      - step
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - node
+                    x-kubernetes-list-type: map
+                  current:
+                    description: |-
+                      Current are the nodes an OutOfDate walk passed over because they already
+                      ran their desired images when the walk reached them, in walk order.
+                    items:
+                      type: string
+                    type: array
+                  nodeIndex:
+                    description: |-
+                      NodeIndex is the position in Nodes of the first node of the batch being
+                      restarted. Advancing the walk moves it past the batch, and the walk is
+                      complete when it reaches len(Nodes).
+
+                      No omitempty: zero is a valid index, and a field that disappears at zero
+                      makes "the first node" and "unset" the same wire value.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  nodes:
+                    description: |-
+                      Nodes is the ordered list of storage node UUIDs this action covers,
+                      written once when the walk starts and not modified afterward, so a node
+                      added mid-walk is not restarted and one removed mid-walk is skipped when
+                      the walk reaches it. The nodes of one failure domain are listed next to
+                      each other.
+                    items:
+                      type: string
+                    type: array
+                  skipped:
+                    description: |-
+                      Skipped are the nodes of Nodes the walk passed over without restarting
+                      them, in walk order: a node the control plane stopped listing, or one
+                      whose removal started after the walk was planned. A node leaving the
+                      cluster belongs to its removal, and the walk sends it nothing.
+                    items:
+                      type: string
+                    type: array
+                required:
+                - nodeIndex
+                type: object
+              startedAt:
+                description: StartedAt is when the operation acquired its target's
+                  lock.
+                format: date-time
+                type: string
+              step:
+                description: |-
+                  Step is the position of the running action's state machine. The value is
+                  one of the steps the running action declares.
+                properties:
+                  claim:
+                    description: |-
+                      Claim records that this state's side effect was started. Absent means
+                      no pass has started it since the state was entered.
+                    properties:
+                      attempt:
+                        description: Attempt counts the claims taken on this state,
+                          starting at 1.
+                        format: int32
+                        type: integer
+                      leaseUntil:
+                        description: |-
+                          LeaseUntil is when the claim expires and the side effect may be fired
+                          again.
+                        format: date-time
+                        type: string
+                      state:
+                        description: State is the state the claim was taken in.
+                        type: string
+                    required:
+                    - attempt
+                    - leaseUntil
+                    - state
+                    type: object
+                  deadline:
+                    description: |-
+                      Deadline is when that state expires, absent when it has none. It is an
+                      absolute instant, so a state whose deadline passed while the controller
+                      was down restores as already expired.
+                    format: date-time
+                    type: string
+                  state:
+                    description: |-
+                      State is the state the machine was in. Empty means the resource has not
+                      been reconciled yet, and restores to the graph's initial state.
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: unknown step
+                  rule: '!has(self.state) || self.state in [''Requesting'',''Awaiting'',''ShuttingDown'',''Starting'',''CheckingPeers'',''ShuttingDownNode'',''RefreshingPod'',''AwaitingPod'',''RestartingNode'',''Rebalancing'',''Switching'',''Completed'']'
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

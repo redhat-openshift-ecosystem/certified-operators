@@ -1,0 +1,575 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.19.0
+  creationTimestamp: null
+  name: ikeresourcehealthmonitors.infoscale.veritas.com
+spec:
+  group: infoscale.veritas.com
+  names:
+    kind: IKEResourceHealthMonitor
+    listKind: IKEResourceHealthMonitorList
+    plural: ikeresourcehealthmonitors
+    singular: ikeresourcehealthmonitor
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.podResourceHealthMonitor.enabled
+      name: Pod-Health-Monitor
+      type: boolean
+    - jsonPath: .spec.volumeHealthMonitor.enabled
+      name: Volume-Health-Monitor
+      type: boolean
+    - jsonPath: .spec.remediation.response
+      name: Remediation
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          IKEResourceHealthMonitor is the policy CR for IKE resource-health monitoring and remediation.
+          It is a cluster-scoped singleton: exactly one object, named PolicyName, governs volume- and
+          pod-resource health monitoring and remediation for the whole cluster.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: IKEResourceHealthMonitorSpec defines the policy for resource-health
+              monitoring and remediation.
+            properties:
+              podResourceHealthMonitor:
+                default: {}
+                description: podResourceHealthMonitor consumes the external application-health
+                  label.
+                properties:
+                  consecutiveHealthyToRecover:
+                    default: 2
+                    description: |-
+                      consecutiveHealthyToRecover marks the pod Healthy again only after N probes in a row have
+                      passed. Recovery is deliberately slower than detection so a flapping mount settles first.
+                    format: int32
+                    maximum: 10
+                    minimum: 1
+                    type: integer
+                  enabled:
+                    default: false
+                    description: enabled turns on the in-pod monitor and the remediation
+                      driven by its health label.
+                    type: boolean
+                  monitorContainer:
+                    default: {}
+                    description: |-
+                      monitorContainer tunes the injected infoscale-health-monitor container's
+                      behaviour. Its image comes from InfoScaleClusterSet.spec.images.vikeMonitor.
+                    properties:
+                      logLevel:
+                        default: info
+                        description: logLevel is the monitor container's own log verbosity.
+                        enum:
+                        - debug
+                        - info
+                        - warn
+                        - error
+                        type: string
+                      resources:
+                        default:
+                          limits:
+                            cpu: 100m
+                            memory: 128Mi
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                        description: |-
+                          resources bounds the monitor container inside the application's pod. The
+                          defaults are deliberately small: this probes one mount per interval and must
+                          not compete with the workload it is watching.
+                        properties:
+                          claims:
+                            description: |-
+                              Claims lists the names of resources, defined in spec.resourceClaims,
+                              that are used by this container.
+
+                              This field depends on the
+                              DynamicResourceAllocation feature gate.
+
+                              This field is immutable. It can only be set for containers.
+                            items:
+                              description: ResourceClaim references one entry in PodSpec.ResourceClaims.
+                              properties:
+                                name:
+                                  description: |-
+                                    Name must match the name of one entry in pod.spec.resourceClaims of
+                                    the Pod where this field is used. It makes that resource available
+                                    inside a container.
+                                  type: string
+                                request:
+                                  description: |-
+                                    Request is the name chosen for a request in the referenced claim.
+                                    If empty, everything from the claim is made available, otherwise
+                                    only the result of this request.
+                                  type: string
+                              required:
+                              - name
+                              type: object
+                            type: array
+                            x-kubernetes-list-map-keys:
+                            - name
+                            x-kubernetes-list-type: map
+                          limits:
+                            additionalProperties:
+                              anyOf:
+                              - type: integer
+                              - type: string
+                              pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                              x-kubernetes-int-or-string: true
+                            description: |-
+                              Limits describes the maximum amount of compute resources allowed.
+                              More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                            type: object
+                          requests:
+                            additionalProperties:
+                              anyOf:
+                              - type: integer
+                              - type: string
+                              pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                              x-kubernetes-int-or-string: true
+                            description: |-
+                              Requests describes the minimum amount of compute resources required.
+                              If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
+                              otherwise to an implementation-defined value. Requests cannot exceed Limits.
+                              More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                            type: object
+                        type: object
+                    type: object
+                  monitorInterval:
+                    default: 60s
+                    description: monitorInterval is the probe cadence inside the pod.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: monitorInterval must be between 15s and 30m
+                      rule: duration(self) >= duration('15s') && duration(self) <=
+                        duration('30m')
+                  monitorTimeout:
+                    default: 30s
+                    description: |-
+                      monitorTimeout bounds one probe. A probe that runs out of time counts as a failure, so
+                      the mount moves towards Suspect. It must be smaller than monitorInterval.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: monitorTimeout must be between 1s and 5m
+                      rule: duration(self) >= duration('1s') && duration(self) <=
+                        duration('5m')
+                  selection:
+                    description: selection chooses the pods to monitor.
+                    properties:
+                      namespaces:
+                        description: |-
+                          namespaces is the default scope for pods that carry no monitor label:
+                            absent or empty -> none (label-only mode)   ["ns1","ns2"] -> those, by name
+
+                          There is deliberately no cluster-wide sweep: every monitored namespace must be
+                          named. An empty list selects nothing, exactly as an absent one does, because the
+                          one thing a scope field must never do is mean the opposite of what it looks like.
+                          Naming a control-plane namespace here is permitted and the documentation advises
+                          against it; what is removed is the way to do it by accident.
+                        items:
+                          type: string
+                        type: array
+                    type: object
+                  storageHealthMonitor:
+                    description: storageHealthMonitor is the in-container storage
+                      probe.
+                    properties:
+                      consecutiveHealthyToRecover:
+                        description: consecutiveHealthyToRecover overrides the parent
+                          recovery streak for this method only.
+                        format: int32
+                        maximum: 10
+                        minimum: 1
+                        type: integer
+                      enabled:
+                        default: false
+                        description: enabled runs the in-container storage probe.
+                        type: boolean
+                      labelKey:
+                        default: infoscale/app-storage-health-monitor
+                        description: |-
+                          labelKey is the label whose value opts a pod in ("true") or out ("false"), read on the
+                          pod or its workload owner (precedence pod > owner).
+                        type: string
+                      monitorInterval:
+                        description: monitorInterval overrides the parent probe cadence
+                          for this method only.
+                        type: string
+                        x-kubernetes-validations:
+                        - message: storageHealthMonitor.monitorInterval must be between
+                            15s and 30m
+                          rule: duration(self) >= duration('15s') && duration(self)
+                            <= duration('30m')
+                      monitorTimeout:
+                        description: monitorTimeout overrides the parent probe timeout
+                          for this method only.
+                        type: string
+                        x-kubernetes-validations:
+                        - message: storageHealthMonitor.monitorTimeout must be between
+                            1s and 5m
+                          rule: duration(self) >= duration('1s') && duration(self)
+                            <= duration('5m')
+                      mountDiscovery:
+                        default: Auto
+                        description: mountDiscovery picks how the sidecar finds the
+                          mounts to watch.
+                        enum:
+                        - Auto
+                        - Explicit
+                        type: string
+                      mounts:
+                        description: |-
+                          mounts lists the mounts to watch. In Auto mode this only overrides the guessed severity
+                          of a mount; in Explicit mode it is the whole list.
+                        items:
+                          description: AppMountSpec names one mount inside the application
+                            pod and says how much it matters.
+                          properties:
+                            path:
+                              description: path is the directory to probe. Leave it
+                                empty to use the mount path itself.
+                              type: string
+                            severity:
+                              description: |-
+                                severity is how much a failure on this mount matters. When it is empty the sidecar
+                                decides: Primary for InfoScale-provisioned volumes, Advisory for the rest.
+                              enum:
+                              - Primary
+                              - Advisory
+                              type: string
+                            volumeMountName:
+                              description: volumeMountName is the name of the volume
+                                mount in the application container.
+                              type: string
+                          required:
+                          - volumeMountName
+                          type: object
+                        type: array
+                      selection:
+                        description: selection overrides the parent selection for
+                          this method only.
+                        properties:
+                          namespaces:
+                            description: |-
+                              namespaces is the default scope for pods that carry no monitor label:
+                                absent or empty -> none (label-only mode)   ["ns1","ns2"] -> those, by name
+
+                              There is deliberately no cluster-wide sweep: every monitored namespace must be
+                              named. An empty list selects nothing, exactly as an absent one does, because the
+                              one thing a scope field must never do is mean the opposite of what it looks like.
+                              Naming a control-plane namespace here is permitted and the documentation advises
+                              against it; what is removed is the way to do it by accident.
+                            items:
+                              type: string
+                            type: array
+                        type: object
+                      toleranceLimit:
+                        description: toleranceLimit overrides the parent fault streak
+                          for this method only.
+                        format: int32
+                        maximum: 10
+                        minimum: 1
+                        type: integer
+                    type: object
+                  toleranceLimit:
+                    default: 3
+                    description: |-
+                      toleranceLimit marks the pod Unhealthy after N probes in a row have failed. Below this
+                      count the mount is Suspect and no label is written.
+                    format: int32
+                    maximum: 10
+                    minimum: 1
+                    type: integer
+                type: object
+                x-kubernetes-validations:
+                - message: monitorTimeout must be less than monitorInterval so a probe
+                    always finishes inside its own cycle
+                  rule: '!has(self.monitorTimeout) || !has(self.monitorInterval) ||
+                    duration(self.monitorTimeout) < duration(self.monitorInterval)'
+              remediation:
+                default: {}
+                description: remediation is the shared action policy, including the
+                  response mode.
+                properties:
+                  eviction:
+                    default: {}
+                    description: eviction bounds graceful application-pod eviction.
+                    properties:
+                      gracefulEvictionTimeout:
+                        default: 5m
+                        description: |-
+                          gracefulEvictionTimeout is the graceful eviction budget before a forced delete.
+
+                          It ALSO bounds VM relocation: powerCycleVM passes it as the VMI's gracePeriodSeconds, so the
+                          guest gets this long to ACPI-shut-down before KubeVirt forces it off. Raising it therefore
+                          slows VM relocation by the same amount, not just application-pod eviction.
+                        type: string
+                        x-kubernetes-validations:
+                        - message: eviction.gracefulEvictionTimeout must be between
+                            5s and 20m
+                          rule: duration(self) >= duration('5s') && duration(self)
+                            <= duration('20m')
+                      maxEvictions:
+                        default: 3
+                        description: |-
+                          maxEvictions is the per-episode in-place-eviction cap; at the cap remediation stops and the
+                          count is reset only on recovery or operator ack (there is no time window).
+                        format: int32
+                        maximum: 10
+                        minimum: 1
+                        type: integer
+                    type: object
+                  labelStalenessTime:
+                    default: 5m
+                    description: labelStalenessTime ignores an Unhealthy label older
+                      than this (dead-Monitor fail-safe).
+                    type: string
+                    x-kubernetes-validations:
+                    - message: labelStalenessTime must be between 15s and 30m
+                      rule: duration(self) >= duration('15s') && duration(self) <=
+                        duration('30m')
+                  response:
+                    default: disabled
+                    description: response is the global remediation response mode.
+                    enum:
+                    - disabled
+                    - logOnly
+                    - restartWorkload
+                    type: string
+                  workloadRelocation:
+                    default: {}
+                    description: workloadRelocation bounds the relocation rate and
+                      the per-episode hop cap.
+                    properties:
+                      maxWorkloadRelocations:
+                        default: 3
+                        description: |-
+                          maxWorkloadRelocations is the per-episode hop cap; at the cap the accumulated node exclusions
+                          are released and relocation stops, and the count is reset only on recovery or operator ack
+                          (there is no time window - a fault episode is bounded by recovery).
+                        format: int32
+                        maximum: 10
+                        minimum: 1
+                        type: integer
+                    type: object
+                  workloadRestartOnNode:
+                    default: {}
+                    description: workloadRestartOnNode is the restart-count gate.
+                    properties:
+                      numberOfRestarts:
+                        default: 2
+                        description: |-
+                          numberOfRestarts acts only when restarts within restartsDuration reach this count; 0 disables
+                          the restart gate (act immediately, without waiting for restarts). Range 0-5.
+                        format: int32
+                        maximum: 5
+                        minimum: 0
+                        type: integer
+                      restartsDuration:
+                        default: 30m
+                        description: restartsDuration is the restart-count look-back
+                          window.
+                        type: string
+                        x-kubernetes-validations:
+                        - message: workloadRestartOnNode.restartsDuration must be
+                            between 1m and 1h
+                          rule: duration(self) >= duration('1m') && duration(self)
+                            <= duration('1h')
+                    type: object
+                type: object
+              volumeHealthMonitor:
+                default: {}
+                description: volumeHealthMonitor configures the per-node volume health
+                  probe.
+                properties:
+                  enabled:
+                    default: false
+                    description: enabled runs the volume health probe.
+                    type: boolean
+                  listVolumesInterval:
+                    default: 10m
+                    description: listVolumesInterval is the node-local discovery refresh
+                      cadence.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: listVolumesInterval must be between 30s and 60m
+                      rule: duration(self) >= duration('30s') && duration(self) <=
+                        duration('60m')
+                  maxProbeWorkers:
+                    default: 10
+                    description: |-
+                      maxProbeWorkers bounds how many pods are probed concurrently each cycle (a worker pool). A
+                      pod's volumes are probed together and short-circuit on the first Unhealthy volume.
+                    format: int32
+                    maximum: 100
+                    minimum: 1
+                    type: integer
+                  monitorInterval:
+                    default: 2m
+                    description: monitorInterval is the per-volume probe cadence.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: monitorInterval must be between 15s and 30m
+                      rule: duration(self) >= duration('15s') && duration(self) <=
+                        duration('30m')
+                  monitorTimeout:
+                    default: 30s
+                    description: monitorTimeout bounds the 4K O_DIRECT probe read
+                      (timeout = failure).
+                    type: string
+                    x-kubernetes-validations:
+                    - message: monitorTimeout must be between 1s and 10m
+                      rule: duration(self) >= duration('1s') && duration(self) <=
+                        duration('10m')
+                  selection:
+                    default: {}
+                    description: selection chooses the pods/PVCs to monitor.
+                    properties:
+                      namespaces:
+                        description: |-
+                          namespaces is the default scope for volumes that carry no volumeHealthMonitorLabelKey label:
+                            absent or empty -> none (label-only mode)   ["ns1","ns2"] -> those, by name
+
+                          There is deliberately no cluster-wide sweep; see PodResourceSelection.Namespaces.
+
+                          The absent state used to be load-bearing: an empty list meant ALL namespaces, so a
+                          default of {} here - which emits `default: []` - would have silently turned a policy
+                          that monitors nothing into one that monitors everything. Empty and absent now mean
+                          the same thing, so that hazard is gone and no default is needed either way.
+
+                          (Do not write the defaulting marker's name in this comment unwrapped at the start of
+                          a line: controller-gen reads any comment line beginning with + as a real marker.)
+                        items:
+                          type: string
+                        type: array
+                      volumeHealthMonitorLabelKey:
+                        default: infoscale/volume-health-monitor
+                        description: |-
+                          volumeHealthMonitorLabelKey is the label whose value opts a volume in ("true") or out
+                          ("false"), read on the PVC, pod, or workload owner (precedence PVC > pod > owner).
+                        type: string
+                    type: object
+                  toleranceLimit:
+                    default: 3
+                    description: toleranceLimit marks a volume Unhealthy after N consecutive
+                      failed probes.
+                    format: int32
+                    maximum: 10
+                    minimum: 1
+                    type: integer
+                type: object
+            type: object
+          status:
+            description: |-
+              IKEResourceHealthMonitorStatus is controller-owned remediation bookkeeping.
+
+              It deliberately carries no status conditions. Outcomes are reported through the structured-log
+              reason vocabulary, and a condition's observedGeneration could not be honest here: the controller
+              does not watch the policy CR, so a policy edit enqueues nothing and the status would keep claiming
+              an older generation until some unrelated workload event arrived. Per-workload state is the ledger
+              below, not a condition - this object is cluster-wide configuration, not a reconciled workload.
+            properties:
+              evictions:
+                description: evictions is the per-workload in-place-eviction budget
+                  (reset on recovery).
+                items:
+                  description: EvictionRecord records one in-place eviction of a workload
+                    (wall-clock; reset on recovery).
+                  properties:
+                    timestamp:
+                      format: date-time
+                      type: string
+                    workload:
+                      description: WorkloadRef identifies a top-level workload the
+                        controller remediates.
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        namespace:
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      - namespace
+                      type: object
+                  required:
+                  - timestamp
+                  - workload
+                  type: object
+                type: array
+              relocations:
+                description: relocations is the per-workload relocation budget (reset
+                  on recovery).
+                items:
+                  description: Relocation records one relocation of a workload (wall-clock;
+                    reset on recovery).
+                  properties:
+                    node:
+                      type: string
+                    timestamp:
+                      format: date-time
+                      type: string
+                    workload:
+                      description: WorkloadRef identifies a top-level workload the
+                        controller remediates.
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        namespace:
+                          type: string
+                      required:
+                      - kind
+                      - name
+                      - namespace
+                      type: object
+                  required:
+                  - node
+                  - timestamp
+                  - workload
+                  type: object
+                type: array
+            type: object
+        type: object
+        x-kubernetes-validations:
+        - message: IKEResourceHealthMonitor is a cluster-wide singleton; the only
+            permitted name is 'ikeresourcehealthmonitor'
+          rule: self.metadata.name == 'ikeresourcehealthmonitor'
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

@@ -1,0 +1,1109 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: ClusterServiceVersion
+metadata:
+  name: "percona-postgresql-operator-certified.v3.1.1"
+  annotations:
+    features.operators.openshift.io/disconnected: "true"
+    features.operators.openshift.io/fips-compliant: "false"
+    features.operators.openshift.io/proxy-aware: "false"
+    features.operators.openshift.io/tls-profiles: "false"
+    features.operators.openshift.io/token-auth-aws: "false"
+    features.operators.openshift.io/token-auth-azure: "false"
+    features.operators.openshift.io/token-auth-gcp: "false"
+    support: percona.com
+    categories: Database
+    capabilities: Deep Insights
+    description: >-
+      Percona Operator for PostgreSQL manages the lifecycle of Percona PostgreSQL
+      cluster instances.
+    createdAt: '2026-12-03T10:48:58Z'
+    repository: https://github.com/percona/percona-postgresql-operator
+    containerImage: registry.connect.redhat.com/percona/percona-postgresql-operator@sha256:44a420ef076472c746fd4cbb9c029f7cb1c27f06574c327449190152a459dda8
+    alm-examples: |-
+      [
+        {
+          "apiVersion": "pgv2.percona.com/v2",
+          "kind": "PerconaPGCluster",
+          "metadata": {
+            "name": "cluster1"
+          },
+          "spec": {
+            "crVersion": "3.1.1",
+            "initContainer": {
+              "image": "registry.connect.redhat.com/percona/percona-postgresql-operator@sha256:44a420ef076472c746fd4cbb9c029f7cb1c27f06574c327449190152a459dda8"
+            },
+            "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:4a3b461dbf1d3971e1bb9b5ebf45eeb8cb59af5b1ce8c3f3a45a8ef1c474770a",
+            "imagePullPolicy": "Always",
+            "postgresVersion": 18,
+            "instances": [
+              {
+                "name": "instance1",
+                "replicas": 3,
+                "affinity": {
+                  "podAntiAffinity": {
+                    "preferredDuringSchedulingIgnoredDuringExecution": [
+                      {
+                        "weight": 1,
+                        "podAffinityTerm": {
+                          "labelSelector": {
+                            "matchLabels": {
+                              "postgres-operator.crunchydata.com/data": "postgres"
+                            }
+                          },
+                          "topologyKey": "kubernetes.io/hostname"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "dataVolumeClaimSpec": {
+                  "accessModes": [
+                    "ReadWriteOnce"
+                  ],
+                  "resources": {
+                    "requests": {
+                      "storage": "1Gi"
+                    }
+                  }
+                }
+              }
+            ],
+            "proxy": {
+              "pgBouncer": {
+                "replicas": 3,
+                "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:b287badba4efcbbffdfe7ddefdee48f5e137e8b41c7592f974d9c0848dc4e499",
+                "affinity": {
+                  "podAntiAffinity": {
+                    "preferredDuringSchedulingIgnoredDuringExecution": [
+                      {
+                        "weight": 1,
+                        "podAffinityTerm": {
+                          "labelSelector": {
+                            "matchLabels": {
+                              "postgres-operator.crunchydata.com/role": "pgbouncer"
+                            }
+                          },
+                          "topologyKey": "kubernetes.io/hostname"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "backups": {
+              "pgbackrest": {
+                "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:d2df21807ebb6f878647491e056621575d930bec3b22b4340e32951db2a70940",
+                "repoHost": {
+                  "affinity": {
+                    "podAntiAffinity": {
+                      "preferredDuringSchedulingIgnoredDuringExecution": [
+                        {
+                          "weight": 1,
+                          "podAffinityTerm": {
+                            "labelSelector": {
+                              "matchLabels": {
+                                "postgres-operator.crunchydata.com/data": "pgbackrest"
+                              }
+                            },
+                            "topologyKey": "kubernetes.io/hostname"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "manual": {
+                  "repoName": "repo1",
+                  "options": [
+                    "--type=full"
+                  ]
+                },
+                "repos": [
+                  {
+                    "name": "repo1",
+                    "schedules": {
+                      "full": "0 0 * * 6"
+                    },
+                    "volume": {
+                      "volumeClaimSpec": {
+                        "accessModes": [
+                          "ReadWriteOnce"
+                        ],
+                        "resources": {
+                          "requests": {
+                            "storage": "1Gi"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "restore": {
+                  "enabled": false,
+                  "repoName": "repo1"
+                }
+              },
+              "volumeSnapshots": {
+                "className": "default",
+                "mode": "offline",
+                "offlineConfig": {
+                  "checkpoint": {
+                    "enabled": true,
+                    "timeoutSeconds": 300
+                  }
+                }
+              }
+            },
+            "pmm": {
+              "enabled": false,
+              "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:39c7a93467cfbbd85603c788011acc09efdf18c2208824486f2aff0c00d63fd4",
+              "secret": "cluster1-pmm-secret",
+              "serverHost": "monitoring-service"
+            },
+            "logcollector": {
+              "enabled": true,
+              "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:efbf283bd8922c66c5e05e638f1409ce2c8f2481f4ca099ec9e6fbf62c7d8136"
+            },
+            "extensions": {
+              "pg_tde": {
+                "vault": null
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "pgv2.percona.com/v2",
+          "kind": "PerconaPGBackup",
+          "metadata": {
+            "name": "backup1"
+          },
+          "spec": {
+            "pgCluster": "cluster1",
+            "repoName": "repo1"
+          }
+        },
+        {
+          "apiVersion": "pgv2.percona.com/v2",
+          "kind": "PerconaPGRestore",
+          "metadata": {
+            "name": "restore1"
+          },
+          "spec": {
+            "pgCluster": "cluster1",
+            "repoName": "repo1"
+          }
+        },
+        {
+          "apiVersion": "pgv2.percona.com/v2",
+          "kind": "PerconaPGUpgrade",
+          "metadata": {
+            "name": "cluster1-17-to-18"
+          },
+          "spec": {
+            "postgresClusterName": "cluster1",
+            "image": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:59da4236b0406fd5370cc500073005406763fbd5bf2237b16a421f6ab5696751",
+            "fromPostgresVersion": 17,
+            "toPostgresVersion": 18,
+            "toPostgresImage": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:4a3b461dbf1d3971e1bb9b5ebf45eeb8cb59af5b1ce8c3f3a45a8ef1c474770a",
+            "toPgBouncerImage": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:b287badba4efcbbffdfe7ddefdee48f5e137e8b41c7592f974d9c0848dc4e499",
+            "toPgBackRestImage": "registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:d2df21807ebb6f878647491e056621575d930bec3b22b4340e32951db2a70940"
+          }
+        }
+      ]
+    certified: 'true'
+spec:
+  displayName: Percona Operator for PostgreSQL
+  provider:
+    name: Percona
+    url: "https://www.percona.com/"
+  keywords:
+    - postgres
+    - postgresql
+    - database
+    - sql
+    - operator
+    - percona
+  description: |-
+    ## Percona is Cloud Native
+
+
+    Percona Operator for PostgreSQL automates and simplifies deploying and managing
+    open source PostgreSQL clusters on Kubernetes. Percona Operator for PostgreSQL is based on Postgres Operator developed by Crunchy Data.
+
+    Whether you need to get a simple PostgreSQL cluster up and running, need to deploy a high availability,
+    fault tolerant cluster in production, or are running your own database-as-a-service, the Operator provides the essential
+    features you need to keep your clusters healthy.
+
+    Consult the
+    [documentation](https://docs.percona.com/percona-operator-for-postgresql/index.html)
+    on the Percona Operator for PostgreSQL for complete details on capabilities
+    and options.
+
+    ### Supported Features
+
+    * **PostgreSQL Cluster Provisioning**
+
+    Create, Scale, & Delete PostgreSQL clusters with ease, while fully customizing your Pods and PostgreSQL configuration.
+
+    * **High Availability**
+
+        Safe, automated failover backed by a distributed consensus based high-availability solution. Uses Pod Anti-Affinity to help resiliency; you can configure how much
+        enforced this can be. Failed primaries automatically heal, allowing for faster recovery time. Support for standby PostgreSQL clusters that work both within and
+        across multiple Kubernetes clusters.
+
+    * **Disaster Recovery**
+
+        Backups and restores leverage the open source pgBackRest utility and includes support for full, incremental, and differential backups as well as efficient delta
+        restores. Set how long you want your backups retained for. Works great with very large databases!
+
+    * **Communication Security**
+
+        Secure communication between your applications and data servers by enabling TLS for your PostgreSQL servers, including the ability to enforce all of your connections
+        to use TLS.
+
+    * **Monitoring**
+
+        Track the health of your PostgreSQL clusters with Percona Monitoring and Management (PMM).
+
+    * **PostgreSQL User Management**
+
+        Quickly add and remove users from your PostgreSQL clusters with powerful commands. Manage password expiration policies or use your preferred PostgreSQL authentication
+        scheme.
+
+    * **Updates Management**
+
+        Safely apply PostgreSQL updates with minimal availability impact to your PostgreSQL clusters.
+
+    * **Advanced Replication Support**
+
+        Choose between asynchronous replication and synchronous replication for workloads that are sensitive to losing transactions.
+
+    * **Clone**
+
+        Create new clusters from your existing clusters or backups.
+
+    * **Connection Pooling**
+
+        Use pgBouncer for connection pooling.
+
+    * **Affinity and Tolerations**
+
+        Have your PostgreSQL clusters deployed to Kubernetes Nodes of your preference with node affinity, or designate which nodes Kubernetes can schedule PostgreSQL instances
+        to with Kubernetes  tolerations.
+
+    * **Scheduled Backups**
+
+        Choose the type of backup (full, incremental, differential) and how frequently you want it to occur on each PostgreSQL cluster.
+
+    * **Backup to S3**
+
+        Store your backups in Amazon S3 or any object storage system that supports the S3 protocol. The Operator can backup, restore, and create new clusters from these backups.
+
+    * **Multi-Namespace Support**
+
+        You can control how the Operator leverages Kubernetes Namespaces with several different deployment models:
+
+        * Deploy the Operator and all PostgreSQL clusters to the same namespace
+        * Deploy the Operator to one Namespace, and all PostgreSQL clusters to a different Namespace
+        * Deploy the Operator to one Namespace, and have your PostgreSQL clusters managed across multiple Namespaces
+
+    * **Full Customizability**
+
+        The Operator not only makes it easy to get PostgreSQL up and running on Kubernetes-enabled platforms, but also allows you to further customize your deployments:
+
+        * Selecting different storage classes for your primary, replica, and backup storage
+        * Select your own container resources class for each PostgreSQL cluster deployment; differentiate between resources applied for primary and replica clusters
+        * Use your own container image repository, including `imagePullSecrets` and private repositories  support
+        * Customize your PostgreSQL configuration
+        * Bring your own trusted certificate authority (CA) for use with the Operator API server
+        * Override your PostgreSQL configuration for each cluster
+        * Use your own custom images, re-define the image for each container separately
+  version: "3.1.1"
+  links:
+    - name: Percona
+      url: "https://www.percona.com/"
+    - name: Documentation
+      url: "https://docs.percona.com/percona-operator-for-postgresql/index.html"
+    - name: Cloud Native Landing Page
+      url: "https://www.percona.com/cloud-native/"
+    - name: GitHub
+      url: "https://github.com/percona/percona-postgresql-operator"
+  maintainers:
+    - name: Percona
+      email: info@percona.com
+  maturity: stable
+  customresourcedefinitions:
+    owned:
+      - name: crunchybridgeclusters.upstream.pgv2.percona.com
+        version: v1beta1
+        kind: CrunchyBridgeCluster
+        displayName: CrunchyBridgeCluster
+        description: CrunchyBridgeCluster CRD
+      - name: perconapgbackups.pgv2.percona.com
+        version: v2
+        kind: PerconaPGBackup
+        displayName: PerconaPGBackup
+        description: PerconaPGBackup CRD
+      - name: perconapgclusters.pgv2.percona.com
+        version: v2
+        kind: PerconaPGCluster
+        displayName: PerconaPGCluster
+        description: PerconaPGCluster CRD
+      - name: perconapgrestores.pgv2.percona.com
+        version: v2
+        kind: PerconaPGRestore
+        displayName: PerconaPGRestore
+        description: PerconaPGRestore CRD
+      - name: perconapgupgrades.pgv2.percona.com
+        version: v2
+        kind: PerconaPGUpgrade
+        displayName: PerconaPGUpgrade
+        description: PerconaPGUpgrade CRD
+      - name: pgadmins.upstream.pgv2.percona.com
+        version: v1beta1
+        kind: PGAdmin
+        displayName: PGAdmin
+        description: PGAdmin CRD
+      - name: pgupgrades.upstream.pgv2.percona.com
+        version: v1beta1
+        kind: PGUpgrade
+        displayName: PGUpgrade
+        description: PGUpgrade CRD
+      - name: postgresclusters.upstream.pgv2.percona.com
+        version: v1beta1
+        kind: PostgresCluster
+        displayName: PostgresCluster
+        description: PostgresCluster CRD
+  installModes:
+    - supported: true
+      type: OwnNamespace
+    - supported: true
+      type: SingleNamespace
+    - supported: true
+      type: MultiNamespace
+    - supported: true
+      type: AllNamespaces
+  install:
+    strategy: deployment
+    spec:
+      permissions:
+        - serviceAccountName: percona-postgresql-operator
+          rules:
+            - apiGroups:
+                - ''
+              resources:
+                - configmaps
+                - persistentvolumeclaims
+                - services
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - ''
+              resources:
+                - endpoints
+              verbs:
+                - create
+                - delete
+                - deletecollection
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - ''
+              resources:
+                - endpoints/restricted
+                - pods/exec
+                - services
+              verbs:
+                - create
+            - apiGroups:
+                - ''
+              resources:
+                - events
+              verbs:
+                - create
+                - patch
+            - apiGroups:
+                - ''
+              resources:
+                - pods
+                - secrets
+                - serviceaccounts
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - apps
+              resources:
+                - deployments
+                - replicasets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - apps
+              resources:
+                - statefulsets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - batch
+              resources:
+                - cronjobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - batch
+              resources:
+                - jobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - cert-manager.io
+                - certmanager.k8s.io
+              resources:
+                - certificaterequests
+                - certificates
+                - issuers
+              verbs:
+                - create
+                - delete
+                - deletecollection
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - coordination.k8s.io
+              resources:
+                - leases
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups/finalizers
+                - perconapgclusters/status
+                - perconapgrestores/finalizers
+                - perconapgrestores/status
+                - perconapgupgrades/finalizers
+                - perconapgupgrades/status
+              verbs:
+                - patch
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups/status
+              verbs:
+                - create
+                - patch
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgclusters
+                - perconapgupgrades
+              verbs:
+                - create
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgclusters/finalizers
+              verbs:
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgrestores
+              verbs:
+                - create
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - policy
+              resources:
+                - poddisruptionbudgets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - postgres-operator.crunchydata.com
+              resources:
+                - pgupgrades
+                - postgresclusters
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - rbac.authorization.k8s.io
+              resources:
+                - rolebindings
+                - roles
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - snapshot.storage.k8s.io
+              resources:
+                - volumesnapshots
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - crunchybridgeclusters
+              verbs:
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - crunchybridgeclusters/finalizers
+                - crunchybridgeclusters/status
+              verbs:
+                - patch
+                - update
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins/finalizers
+                - pgupgrades/finalizers
+                - postgresclusters/finalizers
+              verbs:
+                - update
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins/status
+                - pgupgrades/status
+              verbs:
+                - patch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgupgrades
+                - postgresclusters
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - postgresclusters/status
+              verbs:
+                - create
+                - patch
+                - update
+      deployments:
+        - name: percona-postgresql-operator
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/component: operator
+                app.kubernetes.io/instance: percona-postgresql-operator
+                app.kubernetes.io/name: percona-postgresql-operator
+                app.kubernetes.io/part-of: percona-postgresql-operator
+                pgv2.percona.com/control-plane: postgres-operator
+            strategy:
+              type: Recreate
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/component: operator
+                  app.kubernetes.io/instance: percona-postgresql-operator
+                  app.kubernetes.io/name: percona-postgresql-operator
+                  app.kubernetes.io/part-of: percona-postgresql-operator
+                  pgv2.percona.com/control-plane: postgres-operator
+              spec:
+                containers:
+                  - env:
+                      - name: WATCH_NAMESPACE
+                        valueFrom:
+                          fieldRef:
+                            apiVersion: v1
+                            fieldPath: metadata.annotations['olm.targetNamespaces']
+                      - name: PGO_NAMESPACE
+                        valueFrom:
+                          fieldRef:
+                            fieldPath: metadata.namespace
+                      - name: LOG_STRUCTURED
+                        value: 'false'
+                      - name: LOG_LEVEL
+                        value: INFO
+                      - name: DISABLE_TELEMETRY
+                        value: 'false'
+                      - name: PGO_WORKERS
+                        value: '1'
+                      - name: PPROF_BIND_ADDRESS
+                        value: '0'
+                      - name: PGO_CONTROLLER_LEADER_ELECTION_ENABLED
+                        value: 'true'
+                      - name: PGO_CONTROLLER_LEASE_NAME
+                        value: ''
+                      - name: PGO_CONTROLLER_LEASE_DURATION
+                        value: 60s
+                      - name: PGO_CONTROLLER_RENEW_DEADLINE
+                        value: 40s
+                      - name: PGO_CONTROLLER_RETRY_PERIOD
+                        value: 10s
+                      - name: PGO_FEATURE_GATES
+                        value: ''
+                    image: registry.connect.redhat.com/percona/percona-postgresql-operator@sha256:44a420ef076472c746fd4cbb9c029f7cb1c27f06574c327449190152a459dda8
+                    imagePullPolicy: Always
+                    livenessProbe:
+                      failureThreshold: 3
+                      httpGet:
+                        path: /metrics
+                        port: metrics
+                        scheme: HTTP
+                    name: operator
+                    ports:
+                      - containerPort: 8080
+                        name: metrics
+                        protocol: TCP
+                    securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop:
+                          - ALL
+                      readOnlyRootFilesystem: true
+                      runAsNonRoot: true
+                serviceAccountName: percona-postgresql-operator
+      clusterPermissions:
+        - serviceAccountName: percona-postgresql-operator
+          rules:
+            - apiGroups:
+                - ''
+              resources:
+                - configmaps
+                - persistentvolumeclaims
+                - services
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - ''
+              resources:
+                - endpoints
+              verbs:
+                - create
+                - delete
+                - deletecollection
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - ''
+              resources:
+                - endpoints/restricted
+                - pods/exec
+                - services
+              verbs:
+                - create
+            - apiGroups:
+                - ''
+              resources:
+                - events
+              verbs:
+                - create
+                - patch
+            - apiGroups:
+                - ''
+              resources:
+                - pods
+                - secrets
+                - serviceaccounts
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - apps
+              resources:
+                - deployments
+                - replicasets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - apps
+              resources:
+                - statefulsets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - batch
+              resources:
+                - cronjobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - batch
+              resources:
+                - jobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - cert-manager.io
+                - certmanager.k8s.io
+              resources:
+                - certificaterequests
+                - certificates
+                - issuers
+              verbs:
+                - create
+                - delete
+                - deletecollection
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - coordination.k8s.io
+              resources:
+                - leases
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups/finalizers
+                - perconapgclusters/status
+                - perconapgrestores/finalizers
+                - perconapgrestores/status
+                - perconapgupgrades/finalizers
+                - perconapgupgrades/status
+              verbs:
+                - patch
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgbackups/status
+              verbs:
+                - create
+                - patch
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgclusters
+                - perconapgupgrades
+              verbs:
+                - create
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgclusters/finalizers
+              verbs:
+                - update
+            - apiGroups:
+                - pgv2.percona.com
+              resources:
+                - perconapgrestores
+              verbs:
+                - create
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - policy
+              resources:
+                - poddisruptionbudgets
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - postgres-operator.crunchydata.com
+              resources:
+                - pgupgrades
+                - postgresclusters
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - rbac.authorization.k8s.io
+              resources:
+                - rolebindings
+                - roles
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - snapshot.storage.k8s.io
+              resources:
+                - volumesnapshots
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - crunchybridgeclusters
+              verbs:
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - crunchybridgeclusters/finalizers
+                - crunchybridgeclusters/status
+              verbs:
+                - patch
+                - update
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins/finalizers
+                - pgupgrades/finalizers
+                - postgresclusters/finalizers
+              verbs:
+                - update
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgadmins/status
+                - pgupgrades/status
+              verbs:
+                - patch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - pgupgrades
+                - postgresclusters
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - patch
+                - update
+                - watch
+            - apiGroups:
+                - upstream.pgv2.percona.com
+              resources:
+                - postgresclusters/status
+              verbs:
+                - create
+                - patch
+                - update
+  skips:
+    - percona-postgresql-operator-certified.v2.5.0
+    - percona-postgresql-operator-certified.v2.6.0
+    - percona-postgresql-operator-certified.v2.6.1
+    - percona-postgresql-operator-certified.v2.7.0
+    - percona-postgresql-operator-certified.v2.8.0
+    - percona-postgresql-operator-certified.v2.8.1
+    - percona-postgresql-operator-certified.v2.8.2
+    - percona-postgresql-operator-certified.v2.9.0
+    - percona-postgresql-operator-certified.v2.9.0-cw
+    - percona-postgresql-operator-certified.v3.0.0
+    - percona-postgresql-operator-certified.v3.1.0
+  icon:
+    - mediatype: image/svg+xml
+      base64data: PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iTGF5ZXJfMTIiIGRhdGEtbmFtZT0iTGF5ZXIgMTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjI1MCIgdmlld0JveD0iMCAwIDExMjMuNTEgMTEyMy41MSI+CiAgPGRlZnM+CiAgICA8c3R5bGU+CiAgICAgIC5jbHMtMSB7CiAgICAgICAgZmlsbDogIzJhYTZkZjsKICAgICAgfQogICAgPC9zdHlsZT4KICA8L2RlZnM+CiAgPGcgaWQ9IkJhY2tncm91bmQiPgogICAgPGc+CiAgICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTEwNzkuNzksMTAxMC44OUg0My43MUw1NjEuNzUsMTEzLjYybDUxOC4wNCw4OTcuMjdaTTcyLjAzLDk5NC41NGg5NzkuNDRMNTYxLjc1LDE0Ni4zMiw3Mi4wMyw5OTQuNTRaIi8+CiAgICAgIDxnPgogICAgICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTI4NS40Niw4MTUuMzFsMzEuMDIsODIuNjNoNDUyLjU2bDY4LjU4LTgyLjYzSDI4NS40NloiLz4KICAgICAgICA8cG9seWxpbmUgY2xhc3M9ImNscy0xIiBwb2ludHM9IjMzOC41OCA3ODYuMjQgNDg1LjI0IDUyOC41MiA1MDQuNzggNTYyLjI2IDM3Ni45MyA3ODYuMjQiLz4KICAgICAgICA8cG9seWdvbiBjbGFzcz0iY2xzLTEiIHBvaW50cz0iNjA3LjExIDcwNi40MyA2NTMuMTkgNzg2LjI0IDgwMS4zOSA3ODYuMjQgNjA3LjExIDQ0OS43NCA0MTIuODMgNzg2LjI0IDU2MS4wMyA3ODYuMjQgNjA3LjExIDcwNi40MyIvPgogICAgICAgIDxwb2x5Z29uIGNsYXNzPSJjbHMtMSIgcG9pbnRzPSI0NzEuNjUgNDQ5Ljc0IDUyMS4wOSA1MzUuMzggNTcwLjU0IDQ0OS43NCA0NzEuNjUgNDQ5Ljc0Ii8+CiAgICAgIDwvZz4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPg==
+  relatedImages:
+    - name: postgres-19
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:887b5f5438333e18038dd567fca81cce78658d00f44337735033aa2e9b9fdc68
+    - name: postgis-19
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:39e9478847c69b4d5d2e333540ee34de742cb3fb0f5030cda42bd3a94046a1d4
+    - name: postgres-18
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:4a3b461dbf1d3971e1bb9b5ebf45eeb8cb59af5b1ce8c3f3a45a8ef1c474770a
+    - name: postgis-18
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:6452ef405d44318df25e2385d0de07cf39f7392bcf1c2260035d9e1feea60bb7
+    - name: postgres-17
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:c40c0830440d1e730e3f56e0d04652c473c2517a5ac15b57ffbc70cd2a6df87e
+    - name: postgis-17
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:96326f25f95dc53117c0b8f9299cffa8ba841e6f2a0e01538f64ae54a1a0177d
+    - name: postgres-16
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:11e20945f58d6e0407f5321385f84996b724160aff2fac3c29ee9ff4d18f06af
+    - name: postgis-16
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:14659b2fae771409b3b5aca3bc5e32b90950e2bfa298df1b25e352f84fb49691
+    - name: postgres-15
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:e86420a51306b42c4f696ef5dc8e221e9a588b02006f74613489c63cba43885c
+    - name: postgis-15
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:770996dfe15471976bbb2380d8bd5cc1238ae5029b97b98e79abc96a29b6e0dd
+    - name: postgres-14
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:12e70d04d8c920caceba2c8fb52e8443e34a6f053de61292d8a46ae0a56409f8
+    - name: postgis-14
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:0c2c5caec0618077111eab6dd058daa8d0ff86d9677aa9806db640d975118ef7
+    - name: pgbackrest
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:d2df21807ebb6f878647491e056621575d930bec3b22b4340e32951db2a70940
+    - name: pgbouncer
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:b287badba4efcbbffdfe7ddefdee48f5e137e8b41c7592f974d9c0848dc4e499
+    - name: pmm
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:39c7a93467cfbbd85603c788011acc09efdf18c2208824486f2aff0c00d63fd4
+    - name: logcollector
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:efbf283bd8922c66c5e05e638f1409ce2c8f2481f4ca099ec9e6fbf62c7d8136
+    - name: operator
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator@sha256:44a420ef076472c746fd4cbb9c029f7cb1c27f06574c327449190152a459dda8
+    - name: pgupgrade
+      image: registry.connect.redhat.com/percona/percona-postgresql-operator-containers@sha256:59da4236b0406fd5370cc500073005406763fbd5bf2237b16a421f6ab5696751

@@ -1,0 +1,559 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  creationTimestamp: null
+  name: ucsfirmwareupgrades.intersight.cisco.com
+spec:
+  group: intersight.cisco.com
+  names:
+    kind: UcsFirmwareUpgrade
+    listKind: UcsFirmwareUpgradeList
+    plural: ucsfirmwareupgrades
+    shortNames:
+    - ucsfwupg
+    singular: ucsfirmwareupgrade
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.targetFirmwareVersion
+      name: Target Version
+      type: string
+    - jsonPath: .spec.upgradeType
+      name: Upgrade Type
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.currentTask.name
+      name: Current Task
+      type: string
+    - jsonPath: .status.progress.summary
+      name: Progress
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: UcsFirmwareUpgrade represents one firmware upgrade workflow managed
+          by the firmware Operator.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              UcsFirmwareUpgradeSpec defines the desired firmware upgrade request.
+              Created/updated by intersight-api or approved automation.
+            properties:
+              abortRequested:
+                description: AbortRequested cancels this server's Intersight firmware
+                  workflow and is stored in spec so it survives a restart.
+                type: boolean
+              distributableMoid:
+                description: DistributableMoid is the firmware distributable MOID
+                  selected by UI.
+                minLength: 1
+                type: string
+              requireAcknowledgement:
+                description: RequireAcknowledgement pauses the pool MachineConfig
+                  when a ServerOnlyUpgrade member fails before rollout.
+                type: boolean
+              retryAttempt:
+                description: RetryAttempt is incremented to bump metadata.generation
+                  and rerun the current plan.
+                format: int32
+                minimum: 0
+                type: integer
+              targetFirmwareVersion:
+                description: TargetFirmwareVersion is the desired firmware version
+                  to upgrade to.
+                example: 4.2(3g)
+                minLength: 1
+                type: string
+              upgradeRunId:
+                description: UpgradeRunID is the UTC timestamp of the request that
+                  started this upgrade.
+                type: string
+              upgradeType:
+                description: UpgradeType is the type of firmware upgrade requested.
+                enum:
+                - Stage
+                - ServerOnlyUpgrade
+                - Retry
+                type: string
+            required:
+            - distributableMoid
+            - targetFirmwareVersion
+            - upgradeType
+            type: object
+          status:
+            description: |-
+              UcsFirmwareUpgradeStatus defines the observed workflow state.
+              Operator owns official workflow fields. intersight-api may patch executorReports only.
+            properties:
+              activeTaskRunId:
+                description: ActiveTaskRunID expected from intersight-api result reporting.
+                type: string
+              conditions:
+                description: Conditions are standard Kubernetes conditions.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              currentTask:
+                description: TaskRef is an Operator-owned reference to a task (name
+                  + order index).
+                properties:
+                  index:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  name:
+                    type: string
+                type: object
+              executorReports:
+                description: ExecutorReports are task execution reports from intersight-api.
+                items:
+                  description: |-
+                    ExecutorReport is a task execution report from intersight-api.
+                    intersight-api will patch this field only.
+                  properties:
+                    intersightUpgradeId:
+                      description: Incase if the task has Upgrade Id in Intersight.
+                      type: string
+                    intersightWorkflowId:
+                      description: Incase if the task has workflow Id in Intersight.
+                      type: string
+                    message:
+                      type: string
+                    observedGeneration:
+                      description: ObservedGeneration is the CR generation this report
+                        corresponds to.
+                      format: int64
+                      type: integer
+                    output:
+                      description: Output is a small structured result payload. Do
+                        not store large logs here.
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    phase:
+                      description: ExecutorPhase is the phase reported by intersight-api
+                        for a task run.
+                      enum:
+                      - Running
+                      - Success
+                      - Failure
+                      type: string
+                    reason:
+                      type: string
+                    reportedAt:
+                      description: |-
+                        the last Updated time of a task. Incase of InProgress, this will be updated every time the task is reported by the api pod.
+                        this is done to ensure a new event is received in the reconcilation.
+                      format: date-time
+                      type: string
+                    reportedBy:
+                      default: intersight-api
+                      type: string
+                    requireAcknowledgementAtStart:
+                      description: Copied onto the report so the rollout decision
+                        survives executorReports being cleared.
+                      type: boolean
+                    rolloutPermission:
+                      description: RolloutPermission is whether this cycle may write
+                        the pool firmware MachineConfig.
+                      enum:
+                      - Pending
+                      - GrantedAtStart
+                      - GrantedByAdmin
+                      - DeniedByAdmin
+                      type: string
+                    targetFirmwareVersion:
+                      description: |-
+                        TargetFirmwareVersion is the spec.targetFirmwareVersion this report ran under.
+                        Copied onto the report so it survives executorReports being archived to
+                        previousExecutorReports, where the CR spec no longer describes older runs.
+                      type: string
+                    taskIndex:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    taskName:
+                      type: string
+                    taskRunId:
+                      description: TaskRunID must match status.activeTaskRunId for
+                        the Operator to accept it.
+                      type: string
+                    upgradeType:
+                      description: |-
+                        UpgradeType is the spec.upgradeType this report ran under.
+                        Copied onto the report so it survives executorReports being archived to
+                        previousExecutorReports, where the CR spec no longer describes older runs.
+                      enum:
+                      - Stage
+                      - ServerOnlyUpgrade
+                      - Retry
+                      type: string
+                  required:
+                  - phase
+                  - reportedAt
+                  - taskName
+                  - taskRunId
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - taskRunId
+                x-kubernetes-list-type: map
+              failedTask:
+                description: FailedTaskRef is an Operator-owned reference to a failed
+                  task.
+                properties:
+                  index:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  message:
+                    type: string
+                  name:
+                    type: string
+                  reason:
+                    type: string
+                type: object
+              idempotencyKey:
+                description: IdempotencyKey used by the Operator when triggering task
+                  execution.
+                type: string
+              lastCompletedTask:
+                description: TaskRef is an Operator-owned reference to a task (name
+                  + order index).
+                properties:
+                  index:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  name:
+                    type: string
+                type: object
+              lastDispatchedAt:
+                description: |-
+                  LastDispatchedAt is when the controller last (re)dispatched the current
+                  task. Used to throttle re-dispatch of long-running (Running) tasks to once
+                  per reDispatchInterval. Controller-owned.
+                format: date-time
+                type: string
+              lastUpgradeType:
+                description: UpgradeType is the type of firmware upgrade requested.
+                enum:
+                - Stage
+                - ServerOnlyUpgrade
+                - Retry
+                type: string
+              nextTask:
+                description: TaskRef is an Operator-owned reference to a task (name
+                  + order index).
+                properties:
+                  index:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  name:
+                    type: string
+                type: object
+              observedGeneration:
+                description: ObservedGeneration is metadata.generation last processed
+                  by the Operator.
+                format: int64
+                type: integer
+              observedTargetFirmwareVersion:
+                description: ObservedTargetFirmwareVersion currently being processed
+                  by the Operator.
+                type: string
+              observedUpgradeType:
+                description: ObservedUpgradeType currently being processed by the
+                  Operator.
+                enum:
+                - Stage
+                - ServerOnlyUpgrade
+                - Retry
+                type: string
+              pendingTargetFirmwareVersion:
+                description: PendingTargetFirmwareVersion detected while another workflow
+                  is in progress.
+                type: string
+              pendingUpgradeType:
+                description: PendingUpgradeType detected while another workflow is
+                  in progress.
+                enum:
+                - Stage
+                - ServerOnlyUpgrade
+                - Retry
+                type: string
+              phase:
+                description: Phase is the overall firmware upgrade phase.
+                enum:
+                - Created
+                - InProgress
+                - Success
+                - Failure
+                - Pending
+                - Cancelled
+                - Terminated
+                type: string
+              previousExecutorReports:
+                description: |-
+                  PreviousExecutorReports archives the ExecutorReports of every earlier run,
+                  oldest first. On a drift reset the controller appends ExecutorReports here
+                  and clears the live list, so executorReports only ever holds the current
+                  generation's reports. Use each report's observedGeneration to tell runs apart.
+                  Controller-owned -> atomic (NOT a list-map, so no duplicate-taskRunId
+                  validation across generations). The list is not trimmed.
+                items:
+                  description: |-
+                    ExecutorReport is a task execution report from intersight-api.
+                    intersight-api will patch this field only.
+                  properties:
+                    intersightUpgradeId:
+                      description: Incase if the task has Upgrade Id in Intersight.
+                      type: string
+                    intersightWorkflowId:
+                      description: Incase if the task has workflow Id in Intersight.
+                      type: string
+                    message:
+                      type: string
+                    observedGeneration:
+                      description: ObservedGeneration is the CR generation this report
+                        corresponds to.
+                      format: int64
+                      type: integer
+                    output:
+                      description: Output is a small structured result payload. Do
+                        not store large logs here.
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    phase:
+                      description: ExecutorPhase is the phase reported by intersight-api
+                        for a task run.
+                      enum:
+                      - Running
+                      - Success
+                      - Failure
+                      type: string
+                    reason:
+                      type: string
+                    reportedAt:
+                      description: |-
+                        the last Updated time of a task. Incase of InProgress, this will be updated every time the task is reported by the api pod.
+                        this is done to ensure a new event is received in the reconcilation.
+                      format: date-time
+                      type: string
+                    reportedBy:
+                      default: intersight-api
+                      type: string
+                    requireAcknowledgementAtStart:
+                      description: Copied onto the report so the rollout decision
+                        survives executorReports being cleared.
+                      type: boolean
+                    rolloutPermission:
+                      description: RolloutPermission is whether this cycle may write
+                        the pool firmware MachineConfig.
+                      enum:
+                      - Pending
+                      - GrantedAtStart
+                      - GrantedByAdmin
+                      - DeniedByAdmin
+                      type: string
+                    targetFirmwareVersion:
+                      description: |-
+                        TargetFirmwareVersion is the spec.targetFirmwareVersion this report ran under.
+                        Copied onto the report so it survives executorReports being archived to
+                        previousExecutorReports, where the CR spec no longer describes older runs.
+                      type: string
+                    taskIndex:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    taskName:
+                      type: string
+                    taskRunId:
+                      description: TaskRunID must match status.activeTaskRunId for
+                        the Operator to accept it.
+                      type: string
+                    upgradeType:
+                      description: |-
+                        UpgradeType is the spec.upgradeType this report ran under.
+                        Copied onto the report so it survives executorReports being archived to
+                        previousExecutorReports, where the CR spec no longer describes older runs.
+                      enum:
+                      - Stage
+                      - ServerOnlyUpgrade
+                      - Retry
+                      type: string
+                  required:
+                  - phase
+                  - reportedAt
+                  - taskName
+                  - taskRunId
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
+              progress:
+                description: ProgressInfo is an Operator-owned progress summary.
+                properties:
+                  completedTaskCount:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  summary:
+                    example: 3/10
+                    type: string
+                  totalTaskCount:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              requireAcknowledgementAtStart:
+                description: Snapshot of spec.requireAcknowledgement for this cycle.
+                  The pool barrier reads this, not a later spec edit.
+                type: boolean
+              rolloutPermission:
+                description: Whether this cycle may write the pool firmware MachineConfig.
+                enum:
+                - Pending
+                - GrantedAtStart
+                - GrantedByAdmin
+                - DeniedByAdmin
+                type: string
+              tasks:
+                description: Tasks is the official task list and state. Owned by the
+                  Operator.
+                items:
+                  description: TaskStatus is one entry in the official Operator-owned
+                    task list.
+                  properties:
+                    completedAt:
+                      format: date-time
+                      type: string
+                    index:
+                      description: Index is the task order.
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    message:
+                      type: string
+                    name:
+                      description: Name of the task.
+                      type: string
+                    phase:
+                      description: Phase of this task.
+                      enum:
+                      - Pending
+                      - InProgress
+                      - Success
+                      - Failure
+                      - Skipped
+                      type: string
+                    reason:
+                      type: string
+                    startedAt:
+                      format: date-time
+                      type: string
+                    taskRunId:
+                      description: TaskRunID assigned when this task was triggered.
+                      type: string
+                  required:
+                  - index
+                  - name
+                  - phase
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+              workflowId:
+                description: WorkflowID is the Operator/workflow-level ID for the
+                  active firmware workflow.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

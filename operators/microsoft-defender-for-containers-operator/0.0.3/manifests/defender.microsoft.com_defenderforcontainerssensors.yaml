@@ -1,0 +1,218 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  creationTimestamp: null
+  name: defenderforcontainerssensors.defender.microsoft.com
+spec:
+  group: defender.microsoft.com
+  names:
+    kind: DefenderForContainersSensor
+    listKind: DefenderForContainersSensorList
+    plural: defenderforcontainerssensors
+    singular: defenderforcontainerssensor
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Whether sensor configuration has been applied.
+      jsonPath: .status.conditions[?(@.type=="Deployed")].status
+      name: Deployed
+      type: string
+    - description: Last configuration or onboarding error reason.
+      jsonPath: .status.conditions[?(@.type=="Irreconcilable")].reason
+      name: ConfigError
+      type: string
+    - description: Last cluster deployment failure reason.
+      jsonPath: .status.conditions[?(@.type=="ReleaseFailed")].reason
+      name: DeployError
+      type: string
+    - description: Last configuration or onboarding error details.
+      jsonPath: .status.conditions[?(@.type=="Irreconcilable")].message
+      name: ConfigMessage
+      priority: 1
+      type: string
+    - description: Last cluster deployment failure details.
+      jsonPath: .status.conditions[?(@.type=="ReleaseFailed")].message
+      name: DeployMessage
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            properties:
+              name:
+                enum:
+                - microsoft-defender-for-containers-sensor
+                type: string
+            type: object
+          spec:
+            not:
+              anyOf:
+              - required:
+                - mdatp
+              - required:
+                - tenantId
+              - required:
+                - subscriptionId
+              - required:
+                - nameOverride
+              - required:
+                - fullnameOverride
+            properties:
+              AzureDefender:
+                properties:
+                  SecurityGatingEnabled:
+                    enum:
+                    - false
+                    type: boolean
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              autoUpdate:
+                description: Optional daily sensor image updates from the selected
+                  Microsoft repository.
+                properties:
+                  enabled:
+                    description: Check for image updates daily, starting at the next
+                      scheduled run. Updates can replace manually selected versions.
+                      Disable before pinning an image tag or digest.
+                    type: boolean
+                required:
+                - enabled
+                type: object
+              clusterName:
+                description: Optional cluster name. Omit to use the automatically
+                  discovered name.
+                maxLength: 256
+                title: Cluster name
+                type: string
+              image:
+                description: Container image settings. Omitted values use defaults.
+                  A nonempty digest takes precedence over the tag.
+                properties:
+                  digest:
+                    description: Optional SHA-256 digest identifying a specific image.
+                      A nonempty value takes precedence over the tag.
+                    pattern: ^$|^sha256:[0-9a-f]{64}$
+                    title: Image digest
+                    type: string
+                  registry:
+                    description: Registry containing the sensor image. Omit to use
+                      mcr.microsoft.com. Automatic updates require this registry.
+                    title: Image registry
+                    type: string
+                  repository:
+                    description: Repository containing the sensor image. Automatic
+                      updates support mdatp/linux/production, mdatp/linux/external
+                      or mdatp/linux/insiderfast in mcr.microsoft.com. Disable automatic
+                      updates when using a custom mirror.
+                    title: Image repository
+                    type: string
+                  tag:
+                    description: Image tag from the selected repository. Omit to use
+                      the default version; clear any digest override when selecting
+                      a tag.
+                    title: Sensor version
+                    type: string
+                title: Sensor image
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              offboarding:
+                properties:
+                  existingSecret:
+                    maxLength: 0
+                    type: string
+                  json:
+                    maxLength: 0
+                    type: string
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              onboarding:
+                maxProperties: 1
+                properties:
+                  existingSecret:
+                    description: Select the onboarding Secret imported from the Microsoft
+                      Defender portal into project mdc (alongside its matching ConfigMap).
+                    maxLength: 253
+                    minLength: 1
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                    title: Onboarding Secret
+                    type: string
+                required:
+                - existingSecret
+                title: Onboarding
+                type: object
+              platform:
+                enum:
+                - openshift
+                type: string
+              proxy:
+                description: Optional unauthenticated proxy URL in <scheme>://<host>:<port>
+                  format (http or https with an explicit port, no username/password).
+                  Leave blank to inherit the cluster proxy.
+                maxLength: 2048
+                title: Outbound proxy
+                type: string
+              quotaPreflight:
+                description: Validate configured namespace CPU, memory, and pod quotas
+                  against sensor pod requirements before deployment. Enabled by default;
+                  disable only after verifying quota separately, such as when scoped
+                  quotas apply.
+                properties:
+                  enabled:
+                    description: Compare configured namespace CPU, memory, and pod
+                      quotas with sensor pod requirements before deploying.
+                    title: Enable quota preflight
+                    type: boolean
+                required:
+                - enabled
+                title: Quota preflight
+                type: object
+              securityGating:
+                properties:
+                  enabled:
+                    enum:
+                    - false
+                    type: boolean
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+            required:
+            - platform
+            - onboarding
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+            x-kubernetes-validations:
+            - fieldPath: .proxy
+              message: Outbound proxy must be an unauthenticated http or https URL
+                in <scheme>://<host>:<port> format (explicit port required; username
+                and password are not supported).
+              rule: '!has(self.proxy) || self.proxy == '''' || (isURL(self.proxy)
+                && !self.proxy.contains(''\\'') && self.proxy.matches(r''^https?://([^\s/:@?#\[\]]+|\[[0-9A-Fa-f:.]+\]):0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])/?$''))'
+            - fieldPath: .clusterName
+              message: Cluster name must be 1-128 ASCII letters, digits, dots, underscores,
+                or hyphens, starting and ending with a letter or digit.
+              rule: '!has(self.clusterName) || self.clusterName == '''' || self.clusterName.matches(r''^[\x09-\x0D
+                ]*([A-Za-z0-9]([A-Za-z0-9._-]{0,126}[A-Za-z0-9])?)?[\x09-\x0D ]*$'')'
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

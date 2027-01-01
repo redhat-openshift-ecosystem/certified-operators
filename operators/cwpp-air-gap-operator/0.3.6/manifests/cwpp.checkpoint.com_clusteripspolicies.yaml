@@ -1,0 +1,274 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  creationTimestamp: null
+  name: clusteripspolicies.cwpp.checkpoint.com
+spec:
+  group: cwpp.checkpoint.com
+  names:
+    kind: ClusterIpsPolicy
+    plural: clusteripspolicies
+    shortNames:
+    - cips
+    singular: clusteripspolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.detectOnly
+      name: DetectOnly
+      type: boolean
+    - jsonPath: .status.conditions[?(@.type=="Valid")].status
+      name: Valid
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Applied")].status
+      name: Applied
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          spec:
+            properties:
+              detectOnly:
+                description: Downgrade all effective Prevent actions to Detect, including
+                  traffic rules.
+                type: boolean
+              raw:
+                properties:
+                  exceptionsPolicy:
+                    description: Optional native IPS exceptions JSON as UTF-8 text.
+                    maxLength: 1048576
+                    minLength: 1
+                    type: string
+                  ipsPolicy:
+                    description: Native ips.policy JSON as UTF-8 text.
+                    maxLength: 1048576
+                    minLength: 1
+                    type: string
+                required:
+                - ipsPolicy
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              signatureOverrides:
+                items:
+                  properties:
+                    action:
+                      enum:
+                      - Prevent
+                      - Detect
+                      - Disabled
+                      type: string
+                    reason:
+                      maxLength: 2048
+                      minLength: 1
+                      type: string
+                    severityOverride:
+                      enum:
+                      - Low
+                      - Medium
+                      - High
+                      - Critical
+                      type: string
+                    signatureIds:
+                      items:
+                        maxLength: 128
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9_.-]+$
+                        type: string
+                      maxItems: 10000
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                  - signatureIds
+                  - reason
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                  x-kubernetes-validations:
+                  - message: an override requires action or severityOverride
+                    rule: has(self.action) || has(self.severityOverride)
+                maxItems: 10000
+                type: array
+                x-kubernetes-list-type: atomic
+              trafficRules:
+                items:
+                  properties:
+                    action:
+                      enum:
+                      - Detect
+                      - Prevent
+                      type: string
+                    match:
+                      properties:
+                        hostnames:
+                          items:
+                            maxLength: 254
+                            minLength: 1
+                            type: string
+                          maxItems: 256
+                          type: array
+                        paths:
+                          items:
+                            properties:
+                              type:
+                                enum:
+                                - Exact
+                                - PathPrefix
+                                type: string
+                              value:
+                                maxLength: 2048
+                                minLength: 1
+                                pattern: ^/
+                                type: string
+                            required:
+                            - type
+                            - value
+                            type: object
+                            x-kubernetes-preserve-unknown-fields: true
+                          maxItems: 256
+                          type: array
+                        sourceCIDRs:
+                          items:
+                            maxLength: 49
+                            minLength: 3
+                            type: string
+                          maxItems: 256
+                          type: array
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                      x-kubernetes-validations:
+                      - message: a traffic rule requires a hostname, path or source
+                          CIDR condition
+                        rule: (has(self.hostnames) && size(self.hostnames) > 0) ||
+                          (has(self.paths) && size(self.paths) > 0) || (has(self.sourceCIDRs)
+                          && size(self.sourceCIDRs) > 0)
+                    name:
+                      maxLength: 63
+                      minLength: 1
+                      pattern: ^[A-Za-z0-9_-]+$
+                      type: string
+                    reason:
+                      maxLength: 2048
+                      minLength: 1
+                      type: string
+                    signatureIds:
+                      items:
+                        maxLength: 128
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9_.-]+$
+                        type: string
+                      maxItems: 1000
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                  - name
+                  - signatureIds
+                  - match
+                  - action
+                  - reason
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                maxItems: 1000
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+            type: object
+            x-kubernetes-preserve-unknown-fields: true
+            x-kubernetes-validations:
+            - message: spec.raw cannot be combined with structured IPS policy fields
+              rule: '!has(self.raw) || !(has(self.detectOnly) || has(self.signatureOverrides)
+                || has(self.trafficRules))'
+          status:
+            properties:
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 4096
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      type: integer
+                    reason:
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - type
+                  - status
+                  - reason
+                  - message
+                  - lastTransitionTime
+                  - observedGeneration
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              desiredRevision:
+                nullable: true
+                type: string
+              inactiveSignatureIds:
+                items:
+                  type: string
+                type: array
+              nodes:
+                items:
+                  properties:
+                    activePackage:
+                      nullable: true
+                      type: string
+                    appliedRevision:
+                      nullable: true
+                      type: string
+                    error:
+                      nullable: true
+                      type: string
+                    node:
+                      type: string
+                    reporting:
+                      type: boolean
+                  required:
+                  - node
+                  - reporting
+                  type: object
+                maxItems: 5000
+                type: array
+                x-kubernetes-list-map-keys:
+                - node
+                x-kubernetes-list-type: map
+              observedGeneration:
+                format: int64
+                type: integer
+              vendorPackage:
+                nullable: true
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+        x-kubernetes-validations:
+        - message: ClusterIpsPolicy is a singleton named default
+          rule: self.metadata.name == 'default'
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null

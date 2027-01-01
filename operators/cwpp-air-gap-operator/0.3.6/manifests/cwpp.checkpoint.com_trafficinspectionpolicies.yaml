@@ -1,0 +1,338 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  creationTimestamp: null
+  name: trafficinspectionpolicies.cwpp.checkpoint.com
+spec:
+  group: cwpp.checkpoint.com
+  names:
+    kind: TrafficInspectionPolicy
+    listKind: TrafficInspectionPolicyList
+    plural: trafficinspectionpolicies
+    shortNames:
+    - tip
+    singular: trafficinspectionpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: number of target selectors
+      jsonPath: .spec.targets
+      name: Targets
+      priority: 1
+      type: integer
+    - description: Targets that select nothing (a named Service missing or without
+        a selector)
+      jsonPath: .status.problemCount
+      name: Problems
+      type: integer
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: 'Selects the PODS whose traffic is steered through the inline
+          HTTP IPS, the way a podSelector does: by namespace, by pod labels, and/or
+          as the pods behind a named Service. The steering agent protects each selected
+          pod on its node on the pod''s HTTP ports — the target''s explicit `ports`,
+          or the ports detected from the Services fronting the pod, its container
+          ports and (KubeVirt) its VMI interface ports, any port named http/http2/grpc
+          or carrying appProtocol — inbound, and optionally its own N-S egress. A
+          KubeVirt virt-launcher pod is protected as a VM (both directions); it needs
+          no Service.'
+        properties:
+          spec:
+            properties:
+              inspection:
+                description: What the engine inspects for. Set by the SaaS when the
+                  policy is authored there; absent on hand-written policies, which
+                  get the default profile.
+                properties:
+                  profile:
+                    description: 'Inspection profile. Reserved: accepted and stored,
+                      but not yet applied by the steering agent — every selected pod
+                      gets the engine''s default profile. `web_attacks` names the
+                      ML model against HTTP requests (injection, XSS, traversal).'
+                    enum:
+                    - web_attacks
+                    type: string
+                type: object
+              targets:
+                description: Which pods to inspect. Within a target the fields AND
+                  (a pod must be in the namespace, carry the labels, and be behind
+                  the Service); a pod is inspected if it matches ANY target (OR across
+                  the list). Inbound protection is on by default; egress protection
+                  is opt-in per target.
+                items:
+                  properties:
+                    egress:
+                      description: Requests external egress inspection for supported
+                        KubeVirt paths. For regular Pods this field is accepted for
+                        compatibility and reported as unsupported in node status.
+                        On a guest, a TLS connection on an egress port is not inspected
+                        (it is passed straight to its destination, which is reachable
+                        exactly as it is for plaintext) unless `tlsBypass.detection`
+                        is Off.
+                      properties:
+                        ports:
+                          items:
+                            maximum: 65535
+                            minimum: 1
+                            type: integer
+                          maxItems: 64
+                          minItems: 1
+                          type: array
+                      required:
+                      - ports
+                      type: object
+                    inbound:
+                      default: true
+                      description: 'Protect the selected pods'' inbound: new connections
+                        to each pod on its HTTP ports (explicit `ports`, or the detected
+                        ones) are inspected before reaching the app. Default true.'
+                      type: boolean
+                    labels:
+                      additionalProperties:
+                        maxLength: 63
+                        type: string
+                      description: 'POD labels that must ALL match (AND) — the same
+                        labels a Tetragon podSelector sees. A KubeVirt guest''s launcher
+                        carries its VM template''s labels plus `vm.kubevirt.io/name:
+                        <vm>`, so either selects the VM.'
+                      maxProperties: 16
+                      type: object
+                    namespace:
+                      description: Namespace of the pods. Omit to match every namespace
+                        — only meaningful together with labels.
+                      maxLength: 253
+                      type: string
+                    ports:
+                      description: Explicit pod-side ports to protect, instead of
+                        HTTP-port detection. For pods that declare no `http`-named
+                        port anywhere — a VM whose interface declares none, a Service
+                        with unnamed ports. A VM is protected in BOTH directions on
+                        its ports.
+                      items:
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      maxItems: 64
+                      type: array
+                    service:
+                      description: The pods behind this Service (its own selector).
+                        Requires namespace.
+                      maxLength: 253
+                      type: string
+                    tcpPorts:
+                      description: Explicit raw TCP service ports. Inspect bytes in
+                        both directions using the shared IPS adapter. Disjoint from
+                        HTTP ports; does not decrypt TLS.
+                      items:
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      maxItems: 64
+                      type: array
+                      x-kubernetes-list-type: set
+                    tlsBypass:
+                      description: 'TLS the engine cannot read. Ports listed here
+                        are never inspected, so listing one in `ports` or `tcpPorts`
+                        of the SAME target too is not a conflict. A port whose name
+                        or appProtocol says TLS (`https`, `tls`, `ssl`, `secure`,
+                        `wss`, `grpcs`, `h2`) is not captured, EXCEPT that a name
+                        whose first word is `http`, `http2` or `grpc` (for example
+                        `http-secure`, `grpc-tls`) is still treated as HTTP, and real
+                        TLS on it is bypassed by per-connection detection. A TLS name
+                        only stops a port from being inferred: it never overrides
+                        another declaration of the same pod port as HTTP, nor a port
+                        listed in `ports`/`tcpPorts`; only `tlsBypass.ports` does,
+                        and only for its own target. A TLS name stops an INFERRED
+                        port from being captured; ports you list explicitly in `ports`
+                        or `tcpPorts` are never removed by a name, only by `tlsBypass.ports`.'
+                      properties:
+                        detection:
+                          description: 'How TLS is recognised on the ports that are
+                            inspected. Unset = the steering default (`TLS_DETECTION`).
+                            VMs: Off and PerConnection apply; Learn acts as PerConnection
+                            (guests have no port learning). A ClientHello on a selected
+                            port goes straight to the guest, uninspected, in either
+                            direction (inbound, a bridge binding''s client, the guest''s
+                            own egress); Off keeps TLS going to the engine, where
+                            it fails.'
+                          enum:
+                          - "Off"
+                          - PerConnection
+                          - Learn
+                          type: string
+                        ports:
+                          description: Pod-side ports that carry TLS.
+                          items:
+                            maximum: 65535
+                            minimum: 1
+                            type: integer
+                          maxItems: 64
+                          type: array
+                          x-kubernetes-list-type: set
+                      type: object
+                    udpPorts:
+                      description: UDP service ports accepted for compatibility. Shared
+                        steering reports these ports as uninspected.
+                      items:
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      maxItems: 64
+                      type: array
+                      x-kubernetes-list-type: set
+                  type: object
+                  x-kubernetes-validations:
+                  - message: HTTP ports and raw tcpPorts must be disjoint (a port
+                      in tlsBypass.ports is exempt)
+                    rule: '!has(self.ports) || !has(self.tcpPorts) || self.ports.all(p,
+                      !(p in self.tcpPorts) || (has(self.tlsBypass) && has(self.tlsBypass.ports)
+                      && p in self.tlsBypass.ports))'
+                  - message: a target must set at least one of namespace, service
+                      or labels
+                    rule: has(self.__namespace__) || has(self.service) || (has(self.labels)
+                      && size(self.labels) > 0)
+                  - message: service requires namespace (a bare service name is ambiguous
+                      across namespaces)
+                    rule: '!has(self.service) || has(self.__namespace__)'
+                  - message: a target with inbound=false must set egress, or it protects
+                      nothing
+                    rule: (!has(self.inbound) || self.inbound) || has(self.egress)
+                maxItems: 256
+                minItems: 1
+                type: array
+            required:
+            - targets
+            type: object
+          status:
+            description: 'What this policy actually protects, written by the steering
+              agents only: per node, the pods it selects there (`nodes[]`), plus the
+              targets that cannot select anything (`problems`).'
+            properties:
+              lastReconcileTime:
+                format: date-time
+                type: string
+              nodes:
+                description: 'Per node, the pods THIS policy selects there: the ones
+                  the steer is attached to (with the ports it protects) and the ones
+                  that should be protected but are not (with the reason). A pod two
+                  policies select is listed in both. Each node''s agent owns exactly
+                  its own entry (server-side apply, keyed by node), so N nodes never
+                  overwrite each other.'
+                items:
+                  properties:
+                    attached:
+                      items:
+                        properties:
+                          egressPorts:
+                            items:
+                              type: integer
+                            type: array
+                          inboundPorts:
+                            items:
+                              type: integer
+                            type: array
+                          mode:
+                            description: fail-open or fail-closed.
+                            type: string
+                          namespace:
+                            type: string
+                          pod:
+                            type: string
+                          tcpPorts:
+                            items:
+                              maximum: 65535
+                              minimum: 1
+                              type: integer
+                            type: array
+                          tlsBypassedPorts:
+                            description: Ports left uninspected because they carry
+                              TLS.
+                            items:
+                              properties:
+                                port:
+                                  maximum: 65535
+                                  minimum: 1
+                                  type: integer
+                                reason:
+                                  enum:
+                                  - declared
+                                  - named
+                                  - learned
+                                  type: string
+                              type: object
+                            maxItems: 64
+                            type: array
+                          udpPorts:
+                            items:
+                              maximum: 65535
+                              minimum: 1
+                              type: integer
+                            type: array
+                        type: object
+                      maxItems: 1000
+                      type: array
+                    failed:
+                      items:
+                        properties:
+                          namespace:
+                            type: string
+                          pod:
+                            type: string
+                          reason:
+                            type: string
+                        type: object
+                      maxItems: 1000
+                      type: array
+                    node:
+                      type: string
+                  required:
+                  - node
+                  type: object
+                maxItems: 5000
+                type: array
+                x-kubernetes-list-map-keys:
+                - node
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: .metadata.generation this status reflects.
+                format: int64
+                type: integer
+              problemCount:
+                type: integer
+              problems:
+                description: Target problems include requests for disabled UDP inspection
+                  and named Services that do not exist or have no selector. Read this
+                  field when a policy protects nothing. Per-pod reasons (no HTTP port
+                  declared, hostNetwork, attach failures) are in nodes[].failed.
+                items:
+                  properties:
+                    matchedBy:
+                      description: The target the problem comes from.
+                      type: string
+                    namespace:
+                      type: string
+                    reason:
+                      type: string
+                    service:
+                      type: string
+                  type: object
+                maxItems: 512
+                type: array
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: null
+  storedVersions: null
